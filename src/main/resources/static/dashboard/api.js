@@ -1,4 +1,30 @@
 const API_KEY_STORAGE = 'nectarApiKey';
+const THEME_STORAGE = 'nectarTheme';
+
+const SVG_SUN = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+const SVG_MOON = `<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
+function getTheme() {
+    return localStorage.getItem(THEME_STORAGE) || 'dark';
+}
+
+function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(THEME_STORAGE, theme);
+    const btn = document.getElementById('themeToggleBtn');
+    if (btn) {
+        const isDark = theme === 'dark';
+        btn.innerHTML = isDark ? SVG_SUN : SVG_MOON;
+        btn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+        btn.setAttribute('aria-label', btn.title);
+    }
+}
+
+function toggleTheme() {
+    applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
+}
+
+applyTheme(getTheme());
 
 function getApiKey() {
     return sessionStorage.getItem(API_KEY_STORAGE) || '';
@@ -44,6 +70,29 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+const uaeDateFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+});
+
+function formatUaeTime(isoUtc) {
+    if (!isoUtc) return '-';
+    const date = new Date(isoUtc);
+    if (Number.isNaN(date.getTime())) return String(isoUtc);
+    return uaeDateFormatter.format(date) + ' GST';
+}
+
+function formatUaeCell(isoUtc) {
+    if (!isoUtc) return '-';
+    return `<span title="UTC: ${escapeHtml(isoUtc)}">${escapeHtml(formatUaeTime(isoUtc))}</span>`;
 }
 
 async function apiFetch(path, options = {}, { redirectOn401 = true } = {}) {

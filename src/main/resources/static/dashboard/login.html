@@ -3,14 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In — Nectar Building Platform</title>
+    <title>Sign In — Nectar CMMS</title>
     <link rel="stylesheet" href="/dashboard/app.css">
 </head>
 <body>
 <div class="login-shell">
+    <div class="login-theme-corner">
+        <button id="themeToggleBtn" class="icon-btn" type="button" onclick="toggleTheme()"></button>
+    </div>
     <div class="login-card">
-        <h1>Nectar Building Platform</h1>
-        <p>Enter your facility API token to access building telemetry, alarm monitoring, and CMMS work orders.</p>
+        <h1>Nectar CMMS</h1>
+        <p>Enter your facility API token to access building telemetry, alarm monitoring, and maintenance work orders.</p>
         <div id="statusBanner" class="banner"></div>
         <form onsubmit="handleLogin(event)">
             <label class="login-field">
@@ -29,6 +32,7 @@
 
 <script src="/dashboard/api.js"></script>
 <script>
+    applyTheme(getTheme());
     if (getApiKey()) {
         window.location.replace('/dashboard/facilities.html');
     }

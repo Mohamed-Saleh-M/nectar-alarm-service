@@ -3,30 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Welcome — Nectar Facilities</title>
+    <title>Facilities — Nectar CMMS</title>
     <link rel="stylesheet" href="/dashboard/app.css">
 </head>
 <body>
-<header>
-    <div>
-        <h1>Welcome to Nectar Building Platform</h1>
-        <div class="subtitle">Select a facility to inspect telemetry, alarms, and CMMS work orders · <a class="doc-link" href="/swagger-ui.html" target="_blank">OpenAPI / Swagger UI</a></div>
-    </div>
+<header class="topbar">
+    <div class="brand">Nectar CMMS</div>
     <div class="controls">
-        <button class="secondary" onclick="loadFacilities()">Refresh</button>
-        <button class="secondary" onclick="logout()">Logout</button>
+        <button class="icon-btn" type="button" onclick="loadFacilities()" title="Refresh facilities" aria-label="Refresh facilities">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button id="themeToggleBtn" class="icon-btn" type="button" onclick="toggleTheme()"></button>
+        <a class="icon-btn" href="/swagger-ui.html" target="_blank" title="OpenAPI / Swagger UI" aria-label="OpenAPI / Swagger UI">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </a>
+        <button class="icon-btn" type="button" onclick="logout()" title="Logout" aria-label="Logout">
+            <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
     </div>
 </header>
 
 <main>
     <div id="statusBanner" class="banner"></div>
-    <h2 style="margin:0 0 4px;font-size:1.1rem;">Facilities</h2>
-    <div class="subtitle">Select a facility to view telemetry, alarms, and work orders.</div>
+
+    <div class="page-hero">
+        <div>
+            <h1>Welcome to Nectar Building Operations</h1>
+            <div class="subtitle">Select a facility below to monitor live sensor telemetry, active alarms, and maintenance work orders.</div>
+        </div>
+    </div>
+
     <div id="facilitiesGrid" class="facilities-grid"></div>
 </main>
 
 <script src="/dashboard/api.js"></script>
 <script>
+    applyTheme(getTheme());
     if (!requireAuth()) {
         throw new Error('Redirecting to login');
     }
@@ -46,12 +58,12 @@
                         </div>
                         <span class="badge s-CLEARED">ONLINE</span>
                     </div>
-                    <div class="tile-meta" style="color:var(--accent);font-weight:500;">Open Operations &rarr;</div>
+                    <div class="tile-cta">Open Operations &rarr;</div>
                 </div>`).join('');
 
             const addFacilityTile = `
                 <div class="facility-tile-disabled" title="Multi-building onboarding coming soon" aria-disabled="true">
-                    <div style="font-size:1.4rem;color:var(--muted);">+ Add Facility</div>
+                    <div style="font-size:1.25rem;color:var(--text-muted);font-weight:600;">+ Add Facility</div>
                     <span class="badge s-DISABLED">Available Soon</span>
                     <div class="tile-meta">Multi-building onboarding is planned for future releases.</div>
                 </div>`;
@@ -67,7 +79,6 @@
     }
 
     loadFacilities();
-    setInterval(loadFacilities, 5000);
 </script>
 </body>
 </html>
