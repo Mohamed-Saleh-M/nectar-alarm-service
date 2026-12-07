@@ -1,0 +1,324 @@
+package com.nectar.alarm;
+
+import com.nectar.alarm.asset.Asset;
+import com.nectar.alarm.asset.AssetType;
+import com.nectar.alarm.asset.Building;
+import com.nectar.alarm.asset.Floor;
+import com.nectar.alarm.asset.Room;
+import com.nectar.alarm.rules.AlarmPriority;
+import com.nectar.alarm.rules.AlarmRule;
+import com.nectar.alarm.rules.RuleOperator;
+import com.nectar.alarm.workorder.Technician;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ApiIntegrationTest {
+
+    private static final String API_KEY_HEADER = "X-API-Key";
+    private static final String VALID_API_KEY = "test-api-key";
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private EntityManager entityManager;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    private Long ahmedId;
+
+    @BeforeEach
+    void resetAndSeedDatabase() {
+        ahmedId = transactionTemplate.execute(status -> {
+            entityManager.createQuery("DELETE FROM WorkOrderHistory").executeUpdate();
+            entityManager.createQuery("DELETE FROM WorkOrder").executeUpdate();
+            entityManager.createQuery("DELETE FROM Alarm").executeUpdate();
+            entityManager.createQuery("DELETE FROM Reading").executeUpdate();
+            entityManager.createQuery("DELETE FROM AlarmRule").executeUpdate();
+            entityManager.createQuery("DELETE FROM Technician").executeUpdate();
+            entityManager.createQuery("DELETE FROM Asset").executeUpdate();
+            entityManager.createQuery("DELETE FROM Room").executeUpdate();
+            entityManager.createQuery("DELETE FROM Floor").executeUpdate();
+            entityManager.createQuery("DELETE FROM Building").executeUpdate();
+
+            Building tower = new Building("Marina Tower");
+            entityManager.persist(tower);
+
+            Floor floor1 = new Floor(tower, "Floor 1", 1);
+            Floor floor2 = new Floor(tower, "Floor 2", 2);
+            entityManager.persist(floor1);
+            entityManager.persist(floor2);
+
+            Room meetingA = new Room(floor1, "Meeting Room A");
+            Room pantry = new Room(floor1, "Pantry");
+            Room office201 = new Room(floor2, "Office 201");
+            Room serverRoom = new Room(floor2, "Server Room");
+            List.of(meetingA, pantry, office201, serverRoom).forEach(entityManager::persist);
+
+            Instant now = Instant.parse("2026-12-01T00:00:00Z");
+            List.of(
+                    new Asset("TMP-101", meetingA, AssetType.TEMPERATURE_SENSOR, "temperature", "Temp 101", now),
+                    new Asset("TMP-102", office201, AssetType.TEMPERATURE_SENSOR, "temperature", "Temp 102", now),
+                    new Asset("LEAK-201", pantry, AssetType.WATER_LEAK_SENSOR, "water-leak", "Leak 201", now),
+                    new Asset("FCU-301", office201, AssetType.FCU_CONTROLLER, "fcu", "FCU 301", now),
+                    new Asset("FCU-302", serverRoom, AssetType.FCU_CONTROLLER, "fcu", "FCU 302", now)
+            ).forEach(entityManager::persist);
+
+            Technician ahmed = new Technician("Ahmed (HVAC)", "HVAC");
+            Technician ravi = new Technician("Ravi (Plumbing)", "Plumbing");
+            entityManager.persist(ahmed);
+            entityManager.persist(ravi);
+
+            List.of(
+                    new AlarmRule("High temperature", "Temp > 28C for 5m", "temperature", null,
+                            RuleOperator.GT, 28.0, 300, AlarmPriority.MEDIUM, true),
+                    new AlarmRule("Water leak", "Leak detected", "leak", null,
+                            RuleOperator.EQ, 1.0, 0, AlarmPriority.CRITICAL, true),
+                    new AlarmRule("FCU fault", "Fault code != 0", "fault_code", null,
+                            RuleOperator.NEQ, 0.0, 0, AlarmPriority.HIGH, true),
+                    new AlarmRule("Low battery", "Temp battery < 20%", "battery", AssetType.TEMPERATURE_SENSOR,
+                            RuleOperator.LT, 20.0, 0, AlarmPriority.LOW, true),
+                    new AlarmRule("Low battery", "Leak battery < 3.0V", "battery", AssetType.WATER_LEAK_SENSOR,
+                            RuleOperator.LT, 3.0, 0, AlarmPriority.LOW, true)
+            ).forEach(entityManager::persist);
+
+            entityManager.flush();
+            return ahmed.getId();
+        });
+    }
+
+    @Test
+    void enforcesApiKeyAuthenticationAndAllowsPublicDocsAndHealth() throws Exception {
+        mockMvc.perform(get("/assets"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(get("/assets").header(API_KEY_HEADER, "wrong-key"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/assets").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$[0].location").value("Marina Tower / Floor 2 / Office 201"));
+
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/dashboard/index.html"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void rejectsBadPayloadsAndUnregisteredDevicesWith400() throws Exception {
+        mockMvc.perform(post("/ingest/temperature")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{broken-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        mockMvc.perform(post("/ingest/temperature")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"devId":"TMP-999","ts":1765000000,"t":25.0,"bat":90}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Unknown or unregistered device: TMP-999"));
+
+        mockMvc.perform(get("/assets/TMP-999/latest")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void waterLeakTriggersAlarmAndWorkOrderThenAutoClearAddsOpenNote() throws Exception {
+        mockMvc.perform(post("/ingest/water-leak")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("LEAK-201|2026-12-08T10:15:00Z|1|3.6V"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.readings", hasSize(2)));
+
+        mockMvc.perform(get("/alarms?status=active")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].priority").value("CRITICAL"))
+                .andExpect(jsonPath("$[0].assetId").value("LEAK-201"));
+
+        String woListJson = mockMvc.perform(get("/work-orders?status=open&priority=critical")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andReturn().getResponse().getContentAsString();
+        long woId = objectMapper.readTree(woListJson).get(0).get("id").asLong();
+
+        // Recovery clears the alarm and adds a note without closing the Open work order
+        mockMvc.perform(post("/ingest/water-leak")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("LEAK-201|2026-12-08T10:16:00Z|0|3.6V"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/alarms?status=active").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        mockMvc.perform(get("/alarms?status=cleared").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+
+        mockMvc.perform(get("/work-orders/" + woId).header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.history[*].eventType", hasItem("ALARM_CLEARED_NOTE")));
+    }
+
+    @Test
+    void fcuFaultEnforcesCmmsLifecycleAndUtcConversion() throws Exception {
+        mockMvc.perform(post("/ingest/fcu")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"serial":"FCU-301","time":"2026-12-08 10:15:00","data":"01051A"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/assets/FCU-301/latest").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].timestamp").value("2026-12-08T06:15:00Z"))
+                .andExpect(jsonPath("$[?(@.metric=='fault_code')].value", hasItem(5.0)))
+                .andExpect(jsonPath("$[?(@.metric=='setpoint')].value", hasItem(26.0)));
+
+        String woJson = mockMvc.perform(get("/work-orders?status=OPEN").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andReturn().getResponse().getContentAsString();
+        long woId = objectMapper.readTree(woJson).get(0).get("id").asLong();
+
+        // Cannot jump directly from OPEN to CLOSED
+        mockMvc.perform(post("/work-orders/" + woId + "/close")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"notes":"Skip"}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/work-orders/" + woId + "/assign")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"technicianId\":" + ahmedId + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ASSIGNED"));
+
+        mockMvc.perform(post("/work-orders/" + woId + "/start")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        // Blank notes rejected with 400
+        mockMvc.perform(post("/work-orders/" + woId + "/close")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"notes":"   "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/work-orders/" + woId + "/close")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"notes":"Replaced FCU fuse"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closingNotes").value("Replaced FCU fuse"));
+
+        // Closed work order cannot transition again
+        mockMvc.perform(post("/work-orders/" + woId + "/start")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void highTempFiveMinuteWindowDeduplicatesAlarmsAndHandlesOutOfOrderLatest() throws Exception {
+        long t0 = 1765000000L;
+        ingestTemp("TMP-101", t0, 29.0);
+        ingestTemp("TMP-101", t0 + 180, 29.5);
+        ingestTemp("TMP-101", t0 + 360, 30.2);
+        ingestTemp("TMP-101", t0 + 420, 31.0);
+        // Slightly out-of-order historical reading must not overwrite latest value (31.0)
+        ingestTemp("TMP-101", t0 + 120, 28.4);
+
+        mockMvc.perform(get("/alarms?status=ACTIVE").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].priority").value("MEDIUM"));
+
+        mockMvc.perform(get("/assets/TMP-101/latest").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.metric=='temperature')].value", hasItem(31.0)));
+
+        String fromIso = Instant.ofEpochSecond(t0).toString();
+        String toIso = Instant.ofEpochSecond(t0 + 420).toString();
+        mockMvc.perform(get("/assets/TMP-101/readings?from=" + fromIso + "&to=" + toIso)
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(10)));
+    }
+
+    @Test
+    void preventiveMaintenanceGeneratesIdempotentFcuWorkOrders() throws Exception {
+        mockMvc.perform(post("/work-orders/preventive-maintenance/run")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].workOrderType").value("PREVENTIVE"))
+                .andExpect(jsonPath("$[0].linkedAlarmId", is(nullValue())));
+
+        // Immediate re-run must not duplicate preventive work orders within 90 days
+        mockMvc.perform(post("/work-orders/preventive-maintenance/run")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    private void ingestTemp(String deviceId, long epochSeconds, double temp) throws Exception {
+        String payload = String.format(
+                "{\"devId\":\"%s\",\"ts\":%d,\"t\":%.1f,\"bat\":85}",
+                deviceId, epochSeconds, temp);
+        mockMvc.perform(post("/ingest/temperature")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated());
+    }
+}
