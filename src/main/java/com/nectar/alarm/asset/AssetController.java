@@ -1,5 +1,7 @@
 package com.nectar.alarm.asset;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,6 +16,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/assets")
+@Tag(name = "Assets & Readings", description = "Building asset register and normalised UTC telemetry queries")
 public class AssetController {
 
     private final AssetService assetService;
@@ -22,11 +25,13 @@ public class AssetController {
         this.assetService = assetService;
     }
 
+    @Operation(summary = "List all registered assets with their Building / Floor / Room location")
     @GetMapping
     public List<AssetSummary> listAssets() {
         return assetService.listAssets();
     }
 
+    @Operation(summary = "Query UTC readings for an asset within an optional ISO-8601 time range")
     @GetMapping("/{id}/readings")
     public List<ReadingResponse> getReadings(
             @PathVariable String id,
@@ -35,6 +40,7 @@ public class AssetController {
         return assetService.getReadings(id, from, to);
     }
 
+    @Operation(summary = "Get the latest reading per metric for an asset (ordered by reading timestamp)")
     @GetMapping("/{id}/latest")
     public List<ReadingResponse> getLatestReadings(@PathVariable String id) {
         return assetService.getLatestReadings(id);

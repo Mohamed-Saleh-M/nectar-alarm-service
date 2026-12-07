@@ -1,5 +1,7 @@
 package com.nectar.alarm.ingestion;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/ingest")
+@Tag(name = "Ingestion", description = "Device telemetry ingestion and vendor payload normalisation")
 public class IngestController {
 
     private final IngestionService ingestionService;
@@ -22,6 +25,9 @@ public class IngestController {
         this.ingestionService = ingestionService;
     }
 
+    @Operation(
+            summary = "Ingest raw device telemetry",
+            description = "Accepts raw JSON or plain-text payloads for temperature, water-leak, or fcu devices.")
     @PostMapping(
             value = "/{deviceType}",
             consumes = MediaType.ALL_VALUE,
