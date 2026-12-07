@@ -114,4 +114,23 @@ public class AlarmRule {
     public boolean isEnabled() {
         return enabled;
     }
+
+    public void update(
+            String name,
+            String description,
+            AssetType assetType,
+            RuleOperator operator,
+            double threshold,
+            int durationSeconds,
+            AlarmPriority priority,
+            boolean enabled) {
+        this.name = name;
+        this.description = description;
+        this.assetType = assetType;
+        this.operator = operator;
+        this.threshold = threshold;
+        this.durationSeconds = durationSeconds;
+        this.priority = priority;
+        this.enabled = enabled;
+    }
 }

@@ -311,6 +311,48 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(0)));
     }
 
+    @Test
+    void createsAndUpdatesDynamicAlarmRuleViaApiAndEvaluatesImmediately() throws Exception {
+        String createdJson = mockMvc.perform(post("/rules")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Low temperature",
+                                  "description": "Room below 18 C",
+                                  "metric": "temperature",
+                                  "operator": "LT",
+                                  "threshold": 18.0,
+                                  "durationSeconds": 0,
+                                  "priority": "LOW",
+                                  "enabled": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Low temperature"))
+                .andReturn().getResponse().getContentAsString();
+        long ruleId = objectMapper.readTree(createdJson).get("id").asLong();
+
+        // Newly created rule evaluates immediately without code or restart
+        ingestTemp("TMP-102", 1765000000L, 16.5);
+
+        mockMvc.perform(get("/alarms?status=ACTIVE").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].ruleName").value("Low temperature"));
+
+        // Disable rule and verify threshold update works via PATCH
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/rules/" + ruleId)
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"threshold": 15.0, "enabled": false}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.threshold").value(15.0))
+                .andExpect(jsonPath("$.enabled").value(false));
+    }
+
     private void ingestTemp(String deviceId, long epochSeconds, double temp) throws Exception {
         String payload = String.format(
                 "{\"devId\":\"%s\",\"ts\":%d,\"t\":%.1f,\"bat\":85}",
