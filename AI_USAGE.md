@@ -1,0 +1,15 @@
+# AI Usage Note
+
+## Tools Used
+- **Antigravity AI Agent (Gemini)**: Used interactively for architecture planning, Spring Boot 4.2 / Java 25 project bootstrapping, Flyway SQL migrations, domain modeling, unit/integration test generation, the static dashboard, and the Python simulator.
+
+## Where AI Helped Most
+1. **Boilerplate & Multi-Layer Consistency**: Rapidly scaffolding clean JPA entities, Flyway `V1`/`V2` migrations, DTO Java `record`s, and `springdoc-openapi` annotations while keeping column names, constraints, and API contracts aligned.
+2. **Test Matrix Coverage**: Drafting thorough unit and `MockMvc` integration tests covering edge cases such as GST (`UTC+4`) → UTC conversion, hex validation, out-of-order readings interrupting a 5-minute breach window, and forward-only CMMS state transitions.
+3. **Zero-Dependency Tooling**: Writing a self-contained HTML/JS dashboard and a stdlib-only Python HTTP/MQTT simulator so reviewers can run everything without Node.js or external Python packages.
+
+## Where Human Review, Corrections & Verification Were Required
+1. **Spring Boot 4.x / Jackson 3 Compatibility**: Spring Boot 4.2 migrated starters (`spring-boot-starter-webmvc`, `spring-boot-starter-flyway`, `spring-boot-starter-webmvc-test`) and moved Jackson to `tools.jackson.*` (`JsonNode.asString()` / `isString()`). We explicitly verified dependency compatibility and fixed package imports before writing converters.
+2. **Portable JPA Queries vs. PostgreSQL DDL**: `V1__init_schema.sql` uses PostgreSQL-specific partial unique indexes and `VALUES` joins, whereas H2 test runs use JPA DDL. We adjusted `ReadingRepository.findLatestPerMetric` to use portable JPQL instead of PostgreSQL-only `DISTINCT ON`, and seeded `ApiIntegrationTest` via `EntityManager` + `TransactionTemplate` rather than introducing unused repository interfaces.
+3. **Out-of-Order & Timestamp Semantics**: Reviewed and refined `RulesEngineService` so duration checks (`>= 300s`) use device `reading_timestamp` ordering and walk backward to the most recent normal reading, while `raised_at` / `cleared_at` use the service UTC `Clock` so `cleared_at >= raised_at` holds even for replayed historical timestamps.
+4. **Secret Hygiene**: Verified `.env` exclusion in `.gitignore` and ensured zero hardcoded passwords or API keys were written to `application.yml` or `docker-compose.yml`.
