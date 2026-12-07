@@ -1,5 +1,6 @@
 package com.nectar.alarm.rules;
 
+import com.nectar.alarm.common.PagedResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,10 +33,14 @@ public class AlarmController {
         this.alarmRuleService = alarmRuleService;
     }
 
-    @Operation(summary = "List alarms optionally filtered by status (ACTIVE or CLEARED)")
+    @Operation(summary = "List alarms (paginated, max 10 per page) optionally filtered by status and building")
     @GetMapping("/alarms")
-    public List<AlarmResponse> listAlarms(@RequestParam(required = false) String status) {
-        return alarmQueryService.listAlarms(status);
+    public PagedResponse<AlarmResponse> listAlarms(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String building,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return alarmQueryService.listAlarms(status, building, page, size);
     }
 
     @Operation(summary = "List configured data-driven alarm rules")

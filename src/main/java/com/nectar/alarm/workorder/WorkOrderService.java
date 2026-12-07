@@ -1,6 +1,7 @@
 package com.nectar.alarm.workorder;
 
 import com.nectar.alarm.common.InvalidPayloadException;
+import com.nectar.alarm.common.PagedResponse;
 import com.nectar.alarm.common.ResourceNotFoundException;
 import com.nectar.alarm.rules.Alarm;
 import com.nectar.alarm.rules.AlarmPriority;
@@ -166,12 +167,20 @@ public class WorkOrderService {
     }
 
     @Transactional(readOnly = true)
-    public List<WorkOrderSummaryResponse> listWorkOrders(String rawStatus, String rawPriority) {
+    public PagedResponse<WorkOrderSummaryResponse> listWorkOrders(
+            String rawStatus,
+            String rawPriority,
+            String building,
+            int page,
+            int size) {
         WorkOrderStatus status = parseEnum(rawStatus, WorkOrderStatus.class, "work order status");
         AlarmPriority priority = parseEnum(rawPriority, AlarmPriority.class, "priority");
-        return workOrderRepository.findFiltered(status, priority).stream()
-                .map(WorkOrderSummaryResponse::from)
-                .toList();
+        String normalizedBuilding = (building == null || building.isBlank()) ? null : building.trim();
+
+        return PagedResponse.from(
+                workOrderRepository.findFiltered(
+                        status, priority, normalizedBuilding, PagedResponse.toPageable(page, size)),
+                WorkOrderSummaryResponse::from);
     }
 
     @Transactional(readOnly = true)

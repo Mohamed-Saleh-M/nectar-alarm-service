@@ -1,5 +1,6 @@
 package com.nectar.alarm.workorder;
 
+import com.nectar.alarm.common.PagedResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -29,12 +30,15 @@ public class WorkOrderController {
         this.preventiveMaintenanceScheduler = preventiveMaintenanceScheduler;
     }
 
-    @Operation(summary = "List work orders with optional status and priority filters")
+    @Operation(summary = "List work orders (paginated, max 10 per page) with optional status, priority, and building filters")
     @GetMapping("/work-orders")
-    public List<WorkOrderSummaryResponse> listWorkOrders(
+    public PagedResponse<WorkOrderSummaryResponse> listWorkOrders(
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String priority) {
-        return workOrderService.listWorkOrders(status, priority);
+            @RequestParam(required = false) String priority,
+            @RequestParam(required = false) String building,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return workOrderService.listWorkOrders(status, priority, building, page, size);
     }
 
     @Operation(summary = "Get a single work order with its full chronological history")

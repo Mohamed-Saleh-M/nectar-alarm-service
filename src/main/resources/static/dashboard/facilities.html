@@ -21,7 +21,7 @@
 <main>
     <div id="statusBanner" class="banner"></div>
     <h2 style="margin:0 0 4px;font-size:1.1rem;">Facilities</h2>
-    <div class="subtitle">Live status indicators update every 5 seconds.</div>
+    <div class="subtitle">Select a facility to view telemetry, alarms, and work orders.</div>
     <div id="facilitiesGrid" class="facilities-grid"></div>
 </main>
 
@@ -37,28 +37,17 @@
             const facilities = await apiFetch('/buildings');
             const grid = document.getElementById('facilitiesGrid');
 
-            const facilityCards = facilities.map(f => {
-                const alarmClass = f.activeAlarms > 0 ? 'ind-alert' : 'ind-ok';
-                const openWoClass = f.openWorkOrders > 0 ? 'ind-alert' : 'ind-ok';
-                const inProgClass = f.inProgressWorkOrders > 0 ? 'ind-warn' : 'ind-ok';
-
-                return `<div class="facility-tile" onclick="openFacility('${escapeHtml(f.name)}')">
-                    <div>
-                        <div class="tile-header">
-                            <div>
-                                <div class="tile-title">${escapeHtml(f.name)}</div>
-                                <div class="tile-meta">${escapeHtml(f.floorCount)} Floors · ${escapeHtml(f.roomCount)} Rooms · ${escapeHtml(f.assetCount)} Assets</div>
-                            </div>
-                            <span class="badge s-CLEARED">ONLINE</span>
+            const facilityCards = facilities.map(f => `
+                <div class="facility-tile" onclick="openFacility('${escapeHtml(f.name)}')">
+                    <div class="tile-header">
+                        <div>
+                            <div class="tile-title">${escapeHtml(f.name)}</div>
+                            <div class="tile-meta">${escapeHtml(f.floorCount)} Floors · ${escapeHtml(f.roomCount)} Rooms · ${escapeHtml(f.assetCount)} Assets</div>
                         </div>
+                        <span class="badge s-CLEARED">ONLINE</span>
                     </div>
-                    <div class="tile-indicators">
-                        <span class="indicator-pill ${alarmClass}">Active Alarms: ${escapeHtml(f.activeAlarms)}</span>
-                        <span class="indicator-pill ${openWoClass}">Active WOs: ${escapeHtml(f.openWorkOrders)}</span>
-                        <span class="indicator-pill ${inProgClass}">In Progress WOs: ${escapeHtml(f.inProgressWorkOrders)}</span>
-                    </div>
-                </div>`;
-            }).join('');
+                    <div class="tile-meta" style="color:var(--accent);font-weight:500;">Open Operations &rarr;</div>
+                </div>`).join('');
 
             const addFacilityTile = `
                 <div class="facility-tile-disabled" title="Multi-building onboarding coming soon" aria-disabled="true">

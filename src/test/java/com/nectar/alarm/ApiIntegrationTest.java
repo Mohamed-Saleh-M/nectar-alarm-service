@@ -121,10 +121,26 @@ class ApiIntegrationTest {
         mockMvc.perform(get("/assets").header(API_KEY_HEADER, "wrong-key"))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get("/assets").header(API_KEY_HEADER, VALID_API_KEY))
+        mockMvc.perform(get("/assets?size=50").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(5)))
-                .andExpect(jsonPath("$[0].location").value("Marina Tower / Floor 2 / Office 201"));
+                .andExpect(jsonPath("$.content", hasSize(5)))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.content[0].location").value("Marina Tower / Floor 2 / Office 201"));
+
+        mockMvc.perform(get("/assets?page=0&size=2").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.totalPages").value(3));
+
+        mockMvc.perform(get("/floors?building=Marina Tower").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].name").value("Floor 1"))
+                .andExpect(jsonPath("$.content[0].assetCount").value(2))
+                .andExpect(jsonPath("$.content[1].name").value("Floor 2"))
+                .andExpect(jsonPath("$.content[1].assetCount").value(3));
 
         mockMvc.perform(get("/buildings"))
                 .andExpect(status().isUnauthorized());
@@ -181,16 +197,16 @@ class ApiIntegrationTest {
         mockMvc.perform(get("/alarms?status=active")
                         .header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].priority").value("CRITICAL"))
-                .andExpect(jsonPath("$[0].assetId").value("LEAK-201"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].priority").value("CRITICAL"))
+                .andExpect(jsonPath("$.content[0].assetId").value("LEAK-201"));
 
         String woListJson = mockMvc.perform(get("/work-orders?status=open&priority=critical")
                         .header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$.content", hasSize(1)))
                 .andReturn().getResponse().getContentAsString();
-        long woId = objectMapper.readTree(woListJson).get(0).get("id").asLong();
+        long woId = objectMapper.readTree(woListJson).get("content").get(0).get("id").asLong();
 
         // Recovery clears the alarm and adds a note without closing the Open work order
         mockMvc.perform(post("/ingest/water-leak")
@@ -201,11 +217,11 @@ class ApiIntegrationTest {
 
         mockMvc.perform(get("/alarms?status=active").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)));
 
         mockMvc.perform(get("/alarms?status=cleared").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(jsonPath("$.content", hasSize(1)));
 
         mockMvc.perform(get("/work-orders/" + woId).header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
@@ -231,9 +247,9 @@ class ApiIntegrationTest {
 
         String woJson = mockMvc.perform(get("/work-orders?status=OPEN").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$.content", hasSize(1)))
                 .andReturn().getResponse().getContentAsString();
-        long woId = objectMapper.readTree(woJson).get(0).get("id").asLong();
+        long woId = objectMapper.readTree(woJson).get("content").get(0).get("id").asLong();
 
         // Cannot jump directly from OPEN to CLOSED
         mockMvc.perform(post("/work-orders/" + woId + "/close")
@@ -293,8 +309,8 @@ class ApiIntegrationTest {
 
         mockMvc.perform(get("/alarms?status=ACTIVE").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].priority").value("MEDIUM"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].priority").value("MEDIUM"));
 
         mockMvc.perform(get("/assets/TMP-101/latest").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
@@ -351,8 +367,8 @@ class ApiIntegrationTest {
 
         mockMvc.perform(get("/alarms?status=ACTIVE").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].ruleName").value("Low temperature"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].ruleName").value("Low temperature"));
 
         // Disable rule and verify threshold update works via PATCH
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/rules/" + ruleId)

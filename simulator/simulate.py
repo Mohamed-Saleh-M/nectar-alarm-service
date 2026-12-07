@@ -163,13 +163,15 @@ def build_scenario(base_utc: datetime) -> list[tuple[str, str, str]]:
 def print_summary(base_url: str, api_key: str) -> None:
     print("\n--- Post-Simulation Service Summary ---")
     try:
-        alarms = get_json(base_url, api_key, "/alarms")
-        work_orders = get_json(base_url, api_key, "/work-orders")
+        alarms_page = get_json(base_url, api_key, "/alarms?page=0&size=10")
+        wo_page = get_json(base_url, api_key, "/work-orders?page=0&size=10")
         latest_tmp101 = get_json(base_url, api_key, "/assets/TMP-101/latest")
-        print(f"Total alarms recorded : {len(alarms)}")
+        alarms = alarms_page.get("content", [])
+        work_orders = wo_page.get("content", [])
+        print(f"Total alarms recorded : {alarms_page.get('totalElements', len(alarms))}")
         for a in alarms:
             print(f"  - Alarm #{a['id']} [{a['status']}] {a['priority']} {a['ruleName']} on {a['assetId']}")
-        print(f"Total work orders     : {len(work_orders)}")
+        print(f"Total work orders     : {wo_page.get('totalElements', len(work_orders))}")
         for w in work_orders:
             print(f"  - WO #{w['id']} [{w['status']}] {w['priority']} {w['title']}")
         print("TMP-101 latest readings:")

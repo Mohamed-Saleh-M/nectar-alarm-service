@@ -1,6 +1,7 @@
 package com.nectar.alarm.asset;
 
 import com.nectar.alarm.common.InvalidPayloadException;
+import com.nectar.alarm.common.PagedResponse;
 import com.nectar.alarm.common.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,13 +30,11 @@ public class AssetService {
         this.clock = clock;
     }
 
-    public List<AssetSummary> listAssets(String buildingName) {
-        return assetRepository.findAllByOrderByIdAsc().stream()
-                .map(AssetSummary::from)
-                .filter(summary -> buildingName == null
-                        || buildingName.isBlank()
-                        || summary.building().equalsIgnoreCase(buildingName.trim()))
-                .toList();
+    public PagedResponse<AssetSummary> listAssets(String buildingName, int page, int size) {
+        String normalizedBuilding = normalizeFilter(buildingName);
+        return PagedResponse.from(
+                assetRepository.findByBuildingPaged(normalizedBuilding, PagedResponse.toPageable(page, size)),
+                AssetSummary::from);
     }
 
     public List<ReadingResponse> getReadings(String assetId, Instant from, Instant to) {
@@ -65,5 +64,9 @@ public class AssetService {
         if (!assetRepository.existsById(assetId)) {
             throw new ResourceNotFoundException("Asset not found: " + assetId);
         }
+    }
+
+    private String normalizeFilter(String value) {
+        return (value == null || value.isBlank()) ? null : value.trim();
     }
 }

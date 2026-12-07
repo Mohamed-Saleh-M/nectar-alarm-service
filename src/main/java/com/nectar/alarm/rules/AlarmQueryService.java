@@ -1,6 +1,7 @@
 package com.nectar.alarm.rules;
 
 import com.nectar.alarm.common.InvalidPayloadException;
+import com.nectar.alarm.common.PagedResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,17 +26,13 @@ public class AlarmQueryService {
         this.alarmRuleRepository = alarmRuleRepository;
     }
 
-    public List<AlarmResponse> listAlarms(String rawStatus) {
-        List<Alarm> alarms;
-        if (rawStatus == null || rawStatus.isBlank()) {
-            alarms = alarmRepository.findAllByOrderByRaisedAtDescIdDesc();
-        } else {
-            AlarmStatus status = parseStatus(rawStatus);
-            alarms = alarmRepository.findByStatusOrderByRaisedAtDescIdDesc(status);
-        }
-        return alarms.stream()
-                .map(AlarmResponse::from)
-                .toList();
+    public PagedResponse<AlarmResponse> listAlarms(String rawStatus, String building, int page, int size) {
+        AlarmStatus status = (rawStatus == null || rawStatus.isBlank()) ? null : parseStatus(rawStatus);
+        String normalizedBuilding = (building == null || building.isBlank()) ? null : building.trim();
+
+        return PagedResponse.from(
+                alarmRepository.findFiltered(status, normalizedBuilding, PagedResponse.toPageable(page, size)),
+                AlarmResponse::from);
     }
 
     public List<AlarmRuleResponse> listRules() {

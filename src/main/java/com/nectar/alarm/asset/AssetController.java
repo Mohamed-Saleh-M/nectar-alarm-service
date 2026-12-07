@@ -1,5 +1,6 @@
 package com.nectar.alarm.asset;
 
+import com.nectar.alarm.common.PagedResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,10 +26,13 @@ public class AssetController {
         this.assetService = assetService;
     }
 
-    @Operation(summary = "List registered assets with their Building / Floor / Room location")
+    @Operation(summary = "List registered assets (paginated, max 10 per page) with Building / Floor / Room location")
     @GetMapping
-    public List<AssetSummary> listAssets(@RequestParam(required = false) String building) {
-        return assetService.listAssets(building);
+    public PagedResponse<AssetSummary> listAssets(
+            @RequestParam(required = false) String building,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return assetService.listAssets(building, page, size);
     }
 
     @Operation(summary = "Query UTC readings for an asset within an optional ISO-8601 time range")
