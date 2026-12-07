@@ -126,11 +126,24 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(5)))
                 .andExpect(jsonPath("$[0].location").value("Marina Tower / Floor 2 / Office 201"));
 
+        mockMvc.perform(get("/buildings"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/buildings").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name").value("Marina Tower"))
+                .andExpect(jsonPath("$[0].floorCount").value(2))
+                .andExpect(jsonPath("$[0].roomCount").value(4))
+                .andExpect(jsonPath("$[0].assetCount").value(5));
+
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/dashboard/index.html"))
-                .andExpect(status().isOk());
+        mockMvc.perform(get("/dashboard/index.html")).andExpect(status().isOk());
+        mockMvc.perform(get("/dashboard/login.html")).andExpect(status().isOk());
+        mockMvc.perform(get("/dashboard/facilities.html")).andExpect(status().isOk());
+        mockMvc.perform(get("/dashboard/facility.html")).andExpect(status().isOk());
     }
 
     @Test

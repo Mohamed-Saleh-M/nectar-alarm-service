@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — Nectar Building Platform</title>
+    <link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+<div class="login-shell">
+    <div class="login-card">
+        <h1>Nectar Building Platform</h1>
+        <p>Enter your facility API token to access building telemetry, alarm monitoring, and CMMS work orders.</p>
+        <div id="statusBanner" class="banner"></div>
+        <form onsubmit="handleLogin(event)">
+            <label class="login-field">
+                API Token (<code>X-API-Key</code>)
+                <input id="apiKeyInput" type="password" placeholder="Enter your API key" required autofocus>
+            </label>
+            <button type="submit" class="primary" style="width:100%;justify-content:center;padding:10px;">
+                Sign In
+            </button>
+        </form>
+        <div style="margin-top:16px;text-align:center;">
+            <a class="doc-link" href="/swagger-ui.html" target="_blank">OpenAPI / Swagger UI</a>
+        </div>
+    </div>
+</div>
+
+<script src="/dashboard/api.js"></script>
+<script>
+    if (getApiKey()) {
+        window.location.replace('/dashboard/facilities.html');
+    }
+
+    async function handleLogin(event) {
+        event.preventDefault();
+        const key = document.getElementById('apiKeyInput').value.trim();
+        if (!key) {
+            showBanner('error', 'Please enter an API token.');
+            return;
+        }
+        setApiKey(key);
+        try {
+            showBanner('info', 'Verifying API token...');
+            await apiFetch('/buildings', {}, { redirectOn401: false });
+            window.location.href = '/dashboard/facilities.html';
+        } catch (err) {
+            clearApiKey();
+            showBanner('error', 'Authentication failed: ' + err.message);
+        }
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome — Nectar Facilities</title>
+    <link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+<header>
+    <div>
+        <h1>Welcome to Nectar Building Platform</h1>
+        <div class="subtitle">Select a facility to inspect telemetry, alarms, and CMMS work orders · <a class="doc-link" href="/swagger-ui.html" target="_blank">OpenAPI / Swagger UI</a></div>
+    </div>
+    <div class="controls">
+        <button class="secondary" onclick="loadFacilities()">Refresh</button>
+        <button class="secondary" onclick="logout()">Logout</button>
+    </div>
+</header>
+
+<main>
+    <div id="statusBanner" class="banner"></div>
+    <h2 style="margin:0 0 4px;font-size:1.1rem;">Facilities</h2>
+    <div class="subtitle">Live status indicators update every 5 seconds.</div>
+    <div id="facilitiesGrid" class="facilities-grid"></div>
+</main>
+
+<script src="/dashboard/api.js"></script>
+<script>
+    if (!requireAuth()) {
+        throw new Error('Redirecting to login');
+    }
+
+    async function loadFacilities() {
+        try {
+            showBanner(null, '');
+            const facilities = await apiFetch('/buildings');
+            const grid = document.getElementById('facilitiesGrid');
+
+            const facilityCards = facilities.map(f => {
+                const alarmClass = f.activeAlarms > 0 ? 'ind-alert' : 'ind-ok';
+                const openWoClass = f.openWorkOrders > 0 ? 'ind-alert' : 'ind-ok';
+                const inProgClass = f.inProgressWorkOrders > 0 ? 'ind-warn' : 'ind-ok';
+
+                return `<div class="facility-tile" onclick="openFacility('${escapeHtml(f.name)}')">
+                    <div>
+                        <div class="tile-header">
+                            <div>
+                                <div class="tile-title">${escapeHtml(f.name)}</div>
+                                <div class="tile-meta">${escapeHtml(f.floorCount)} Floors · ${escapeHtml(f.roomCount)} Rooms · ${escapeHtml(f.assetCount)} Assets</div>
+                            </div>
+                            <span class="badge s-CLEARED">ONLINE</span>
+                        </div>
+                    </div>
+                    <div class="tile-indicators">
+                        <span class="indicator-pill ${alarmClass}">Active Alarms: ${escapeHtml(f.activeAlarms)}</span>
+                        <span class="indicator-pill ${openWoClass}">Active WOs: ${escapeHtml(f.openWorkOrders)}</span>
+                        <span class="indicator-pill ${inProgClass}">In Progress WOs: ${escapeHtml(f.inProgressWorkOrders)}</span>
+                    </div>
+                </div>`;
+            }).join('');
+
+            const addFacilityTile = `
+                <div class="facility-tile-disabled" title="Multi-building onboarding coming soon" aria-disabled="true">
+                    <div style="font-size:1.4rem;color:var(--muted);">+ Add Facility</div>
+                    <span class="badge s-DISABLED">Available Soon</span>
+                    <div class="tile-meta">Multi-building onboarding is planned for future releases.</div>
+                </div>`;
+
+            grid.innerHTML = facilityCards + addFacilityTile;
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    function openFacility(buildingName) {
+        window.location.href = `/dashboard/facility.html?building=${encodeURIComponent(buildingName)}`;
+    }
+
+    loadFacilities();
+    setInterval(loadFacilities, 5000);
+</script>
+</body>
+</html>

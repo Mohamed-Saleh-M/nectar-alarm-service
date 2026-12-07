@@ -25,10 +25,10 @@ public class AssetController {
         this.assetService = assetService;
     }
 
-    @Operation(summary = "List all registered assets with their Building / Floor / Room location")
+    @Operation(summary = "List registered assets with their Building / Floor / Room location")
     @GetMapping
-    public List<AssetSummary> listAssets() {
-        return assetService.listAssets();
+    public List<AssetSummary> listAssets(@RequestParam(required = false) String building) {
+        return assetService.listAssets(building);
     }
 
     @Operation(summary = "Query UTC readings for an asset within an optional ISO-8601 time range")

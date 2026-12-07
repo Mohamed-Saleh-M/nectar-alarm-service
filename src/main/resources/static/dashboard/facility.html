@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facility Operations — Nectar CMMS</title>
+    <link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+<header>
+    <div>
+        <h1 id="facilityHeading">Marina Tower — Operations & CMMS</h1>
+        <div class="subtitle">Real-time sensor telemetry, alarms, work orders & rule configuration · <a class="doc-link" href="/swagger-ui.html" target="_blank">OpenAPI / Swagger UI</a></div>
+    </div>
+    <div class="controls">
+        <a class="secondary" href="/dashboard/facilities.html">&larr; All Facilities</a>
+        <label style="font-size:0.85rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="autoRefresh" checked> Auto-refresh (5s)
+        </label>
+        <button class="secondary" onclick="refreshAll()">Refresh</button>
+        <button class="secondary" onclick="runPmCheck()">Run 90d PM</button>
+        <button class="secondary" onclick="logout()">Logout</button>
+    </div>
+</header>
+
+<main>
+    <div id="statusBanner" class="banner"></div>
+
+    <div class="kpis">
+        <div class="kpi"><div class="kpi-label">Registered Assets</div><div class="kpi-value" id="kpiAssets">-</div></div>
+        <div class="kpi"><div class="kpi-label">Active Alarms</div><div class="kpi-value" id="kpiAlarms">-</div></div>
+        <div class="kpi"><div class="kpi-label">Open / Active Work Orders</div><div class="kpi-value" id="kpiOpenWo">-</div></div>
+        <div class="kpi"><div class="kpi-label">Closed Work Orders</div><div class="kpi-value" id="kpiClosedWo">-</div></div>
+    </div>
+
+    <section class="section">
+        <div class="section-header">
+            <h2>Alarms</h2>
+            <div class="controls">
+                <select id="alarmStatusFilter" onchange="refreshAlarms()">
+                    <option value="ACTIVE" selected>Active Only</option>
+                    <option value="">All Statuses</option>
+                    <option value="CLEARED">Cleared Only</option>
+                </select>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th><th>Priority</th><th>Rule</th><th>Asset & Location</th>
+                    <th>Message</th><th>Reading Time (UTC)</th><th>Status</th>
+                </tr>
+                </thead>
+                <tbody id="alarmsBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="section-header">
+            <h2>Work Orders (CMMS)</h2>
+            <div class="controls">
+                <select id="woStatusFilter" onchange="refreshWorkOrders()">
+                    <option value="">All Statuses</option>
+                    <option value="OPEN">Open</option>
+                    <option value="ASSIGNED">Assigned</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="CLOSED">Closed</option>
+                </select>
+                <select id="woPriorityFilter" onchange="refreshWorkOrders()">
+                    <option value="">All Priorities</option>
+                    <option value="CRITICAL">Critical</option>
+                    <option value="HIGH">High</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="LOW">Low</option>
+                </select>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th><th>Type</th><th>Priority</th><th>Title & Location</th>
+                    <th>Status</th><th>Technician</th><th>Created (UTC)</th><th>Actions</th>
+                </tr>
+                </thead>
+                <tbody id="workOrdersBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="section-header">
+            <h2>Assets & Latest Readings</h2>
+        </div>
+        <div class="assets-grid" id="assetsGrid"></div>
+    </section>
+
+    <section class="section">
+        <div class="section-header">
+            <h2>Alarm Rules (Data-Driven Configuration)</h2>
+        </div>
+        <form id="newRuleForm" class="rule-form" onsubmit="createRule(event)">
+            <label>Rule Name <input id="ruleName" required placeholder="e.g. Low temperature"></label>
+            <label>Description <input id="ruleDesc" required placeholder="e.g. Room below 18 C"></label>
+            <label>Metric
+                <select id="ruleMetric">
+                    <option value="temperature">temperature</option>
+                    <option value="leak">leak</option>
+                    <option value="fault_code">fault_code</option>
+                    <option value="battery">battery</option>
+                    <option value="fan_state">fan_state</option>
+                    <option value="setpoint">setpoint</option>
+                </select>
+            </label>
+            <label>Asset Scope
+                <select id="ruleAssetType">
+                    <option value="">All Matching Metric</option>
+                    <option value="TEMPERATURE_SENSOR">TEMPERATURE_SENSOR</option>
+                    <option value="WATER_LEAK_SENSOR">WATER_LEAK_SENSOR</option>
+                    <option value="FCU_CONTROLLER">FCU_CONTROLLER</option>
+                </select>
+            </label>
+            <label>Operator
+                <select id="ruleOperator">
+                    <option value="GT">GT (&gt;)</option>
+                    <option value="GTE">GTE (&gt;=)</option>
+                    <option value="LT">LT (&lt;)</option>
+                    <option value="LTE">LTE (&lt;=)</option>
+                    <option value="EQ">EQ (=)</option>
+                    <option value="NEQ">NEQ (!=)</option>
+                </select>
+            </label>
+            <label>Threshold <input id="ruleThreshold" type="number" step="any" required value="18"></label>
+            <label>Duration (sec) <input id="ruleDuration" type="number" min="0" required value="0"></label>
+            <label>Priority
+                <select id="rulePriority">
+                    <option value="LOW">LOW</option>
+                    <option value="MEDIUM" selected>MEDIUM</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="CRITICAL">CRITICAL</option>
+                </select>
+            </label>
+            <div style="display:flex;align-items:flex-end;">
+                <button type="submit" class="primary" style="width:100%;justify-content:center;">+ Add Rule</button>
+            </div>
+        </form>
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th><th>Name & Description</th><th>Metric</th><th>Asset Scope</th>
+                    <th>Condition</th><th>Duration</th><th>Priority</th><th>Status</th><th>Actions</th>
+                </tr>
+                </thead>
+                <tbody id="rulesBody"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<dialog id="historyDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="historyTitle" style="margin:0;">Work Order History</h3>
+        <button class="secondary" onclick="document.getElementById('historyDialog').close()">Close</button>
+    </div>
+    <div id="historyContent"></div>
+</dialog>
+
+<dialog id="ruleEditDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="editRuleTitle" style="margin:0;">Edit Alarm Rule</h3>
+        <button class="secondary" onclick="document.getElementById('ruleEditDialog').close()">Cancel</button>
+    </div>
+    <form class="rule-form" style="grid-template-columns:1fr 1fr;" onsubmit="saveRuleEdit(event)">
+        <input type="hidden" id="editRuleId">
+        <label>Name <input id="editRuleName" required></label>
+        <label>Priority
+            <select id="editRulePriority">
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="HIGH">HIGH</option>
+                <option value="CRITICAL">CRITICAL</option>
+            </select>
+        </label>
+        <label style="grid-column:1 / -1;">Description <input id="editRuleDesc" required></label>
+        <label>Operator
+            <select id="editRuleOperator">
+                <option value="GT">GT (&gt;)</option>
+                <option value="GTE">GTE (&gt;=)</option>
+                <option value="LT">LT (&lt;)</option>
+                <option value="LTE">LTE (&lt;=)</option>
+                <option value="EQ">EQ (=)</option>
+                <option value="NEQ">NEQ (!=)</option>
+            </select>
+        </label>
+        <label>Threshold <input id="editRuleThreshold" type="number" step="any" required></label>
+        <label>Duration (sec) <input id="editRuleDuration" type="number" min="0" required></label>
+        <label>Enabled
+            <select id="editRuleEnabled">
+                <option value="true">Enabled</option>
+                <option value="false">Disabled</option>
+            </select>
+        </label>
+        <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+            <button type="submit" class="primary">Save Rule</button>
+        </div>
+    </form>
+</dialog>
+
+<script src="/dashboard/api.js"></script>
+<script>
+    if (!requireAuth()) {
+        throw new Error('Redirecting to login');
+    }
+
+    const buildingParam = new URLSearchParams(window.location.search).get('building') || 'Marina Tower';
+    document.getElementById('facilityHeading').textContent = `${buildingParam} — Operations & CMMS`;
+
+    let technicians = [];
+    let currentRules = [];
+    let facilityAssetIds = new Set();
+
+    async function refreshAll() {
+        try {
+            showBanner(null, '');
+            if (technicians.length === 0) {
+                technicians = await apiFetch('/technicians');
+            }
+            await refreshAssets();
+            await Promise.all([refreshAlarms(), refreshWorkOrders(), refreshRules()]);
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function refreshAssets() {
+        const assets = await apiFetch(`/assets?building=${encodeURIComponent(buildingParam)}`);
+        facilityAssetIds = new Set(assets.map(a => a.id));
+        document.getElementById('kpiAssets').textContent = assets.length;
+        const cards = await Promise.all(assets.map(async asset => {
+            const latest = await apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
+            const readingsHtml = latest.length
+                ? latest.map(r => `<div class="reading-row"><span>${escapeHtml(r.metric)}</span><span><strong>${escapeHtml(r.value)}</strong> ${escapeHtml(r.unit || '')}</span></div>`).join('')
+                : `<div class="reading-row" style="color:var(--muted)"><span>No readings yet</span></div>`;
+            return `<div class="asset-card">
+                <div class="asset-title"><span>${escapeHtml(asset.id)}</span><span class="badge p-LOW">${escapeHtml(asset.deviceType)}</span></div>
+                <div class="asset-loc">${escapeHtml(asset.location)}</div>
+                ${readingsHtml}
+            </div>`;
+        }));
+        document.getElementById('assetsGrid').innerHTML = cards.join('');
+    }
+
+    async function refreshAlarms() {
+        const status = document.getElementById('alarmStatusFilter').value;
+        const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+        const alarms = (await apiFetch('/alarms' + qs)).filter(a => facilityAssetIds.has(a.assetId));
+        const activeCount = alarms.filter(a => a.status === 'ACTIVE').length;
+        if (status === 'ACTIVE' || status === '') {
+            document.getElementById('kpiAlarms').textContent = activeCount;
+        }
+        const tbody = document.getElementById('alarmsBody');
+        if (!alarms.length) {
+            tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);">No alarms matching filter.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = alarms.map(a => `<tr>
+            <td>#${escapeHtml(a.id)}</td>
+            <td><span class="badge p-${escapeHtml(a.priority)}">${escapeHtml(a.priority)}</span></td>
+            <td>${escapeHtml(a.ruleName)}</td>
+            <td><strong>${escapeHtml(a.assetId)}</strong><br><span style="color:var(--muted);font-size:0.8rem;">${escapeHtml(a.location)}</span></td>
+            <td>${escapeHtml(a.message)}</td>
+            <td>${escapeHtml(a.triggeredReadingTimestamp)}</td>
+            <td><span class="badge s-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span></td>
+        </tr>`).join('');
+    }
+
+    async function refreshWorkOrders() {
+        const status = document.getElementById('woStatusFilter').value;
+        const priority = document.getElementById('woPriorityFilter').value;
+        const params = new URLSearchParams();
+        if (status) params.set('status', status);
+        if (priority) params.set('priority', priority);
+        const qs = params.toString() ? '?' + params.toString() : '';
+
+        const all = (await apiFetch('/work-orders')).filter(w => facilityAssetIds.has(w.assetId));
+        document.getElementById('kpiOpenWo').textContent = all.filter(w => w.status !== 'CLOSED').length;
+        document.getElementById('kpiClosedWo').textContent = all.filter(w => w.status === 'CLOSED').length;
+
+        const orders = qs ? (await apiFetch('/work-orders' + qs)).filter(w => facilityAssetIds.has(w.assetId)) : all;
+        const tbody = document.getElementById('workOrdersBody');
+        if (!orders.length) {
+            tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);">No work orders matching filter.</td></tr>';
+            return;
+        }
+        const techOptions = technicians.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+        tbody.innerHTML = orders.map(w => {
+            let actionHtml = `<button class="secondary" onclick="openHistory(${w.id})">History</button>`;
+            if (w.status === 'OPEN') {
+                actionHtml = `<select id="tech-${w.id}">${techOptions}</select>
+                    <button class="primary" onclick="assignWo(${w.id})">Assign</button>` + actionHtml;
+            } else if (w.status === 'ASSIGNED') {
+                actionHtml = `<button class="primary" onclick="startWo(${w.id})">Start</button>` + actionHtml;
+            } else if (w.status === 'IN_PROGRESS') {
+                actionHtml = `<button class="primary" onclick="closeWo(${w.id})">Close</button>` + actionHtml;
+            }
+            return `<tr>
+                <td>#${escapeHtml(w.id)}</td>
+                <td>${escapeHtml(w.workOrderType)}</td>
+                <td><span class="badge p-${escapeHtml(w.priority)}">${escapeHtml(w.priority)}</span></td>
+                <td><strong>${escapeHtml(w.title)}</strong><br><span style="color:var(--muted);font-size:0.8rem;">${escapeHtml(w.location)}</span></td>
+                <td><span class="badge s-${escapeHtml(w.status)}">${escapeHtml(w.status)}</span></td>
+                <td>${w.assignedTechnician ? escapeHtml(w.assignedTechnician.name) : '<span style="color:var(--muted)">Unassigned</span>'}</td>
+                <td>${escapeHtml(w.createdAt)}</td>
+                <td><div class="actions-cell">${actionHtml}</div></td>
+            </tr>`;
+        }).join('');
+    }
+
+    async function refreshRules() {
+        currentRules = await apiFetch('/rules');
+        const tbody = document.getElementById('rulesBody');
+        if (!currentRules.length) {
+            tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);">No rules configured.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = currentRules.map(r => `<tr>
+            <td>#${escapeHtml(r.id)}</td>
+            <td><strong>${escapeHtml(r.name)}</strong><br><span style="color:var(--muted);font-size:0.8rem;">${escapeHtml(r.description)}</span></td>
+            <td><code>${escapeHtml(r.metric)}</code></td>
+            <td>${r.assetType ? escapeHtml(r.assetType) : '<span style="color:var(--muted)">ALL</span>'}</td>
+            <td><strong>${escapeHtml(r.operator)} ${escapeHtml(r.threshold)}</strong></td>
+            <td>${escapeHtml(r.durationSeconds)}s</td>
+            <td><span class="badge p-${escapeHtml(r.priority)}">${escapeHtml(r.priority)}</span></td>
+            <td><span class="badge ${r.enabled ? 's-CLEARED' : 's-DISABLED'}">${r.enabled ? 'ENABLED' : 'DISABLED'}</span></td>
+            <td><div class="actions-cell">
+                <button class="secondary" onclick="openEditRule(${r.id})">Edit</button>
+                <button class="secondary" onclick="toggleRule(${r.id}, ${!r.enabled})">${r.enabled ? 'Disable' : 'Enable'}</button>
+            </div></td>
+        </tr>`).join('');
+    }
+
+    async function createRule(event) {
+        event.preventDefault();
+        try {
+            const assetTypeVal = document.getElementById('ruleAssetType').value;
+            const payload = {
+                name: document.getElementById('ruleName').value.trim(),
+                description: document.getElementById('ruleDesc').value.trim(),
+                metric: document.getElementById('ruleMetric').value,
+                assetType: assetTypeVal || null,
+                operator: document.getElementById('ruleOperator').value,
+                threshold: Number(document.getElementById('ruleThreshold').value),
+                durationSeconds: Number(document.getElementById('ruleDuration').value),
+                priority: document.getElementById('rulePriority').value,
+                enabled: true
+            };
+            await apiFetch('/rules', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            document.getElementById('newRuleForm').reset();
+            showBanner('info', `Created alarm rule '${payload.name}'.`);
+            await refreshRules();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function toggleRule(id, enabled) {
+        try {
+            await apiFetch(`/rules/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled })
+            });
+            await refreshRules();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    function openEditRule(id) {
+        const rule = currentRules.find(r => r.id === id);
+        if (!rule) return;
+        document.getElementById('editRuleId').value = rule.id;
+        document.getElementById('editRuleTitle').textContent = `Edit Rule #${rule.id} (${rule.metric})`;
+        document.getElementById('editRuleName').value = rule.name;
+        document.getElementById('editRuleDesc').value = rule.description;
+        document.getElementById('editRuleOperator').value = rule.operator;
+        document.getElementById('editRuleThreshold').value = rule.threshold;
+        document.getElementById('editRuleDuration').value = rule.durationSeconds;
+        document.getElementById('editRulePriority').value = rule.priority;
+        document.getElementById('editRuleEnabled').value = String(rule.enabled);
+        document.getElementById('ruleEditDialog').showModal();
+    }
+
+    async function saveRuleEdit(event) {
+        event.preventDefault();
+        const id = document.getElementById('editRuleId').value;
+        try {
+            await apiFetch(`/rules/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: document.getElementById('editRuleName').value.trim(),
+                    description: document.getElementById('editRuleDesc').value.trim(),
+                    operator: document.getElementById('editRuleOperator').value,
+                    threshold: Number(document.getElementById('editRuleThreshold').value),
+                    durationSeconds: Number(document.getElementById('editRuleDuration').value),
+                    priority: document.getElementById('editRulePriority').value,
+                    enabled: document.getElementById('editRuleEnabled').value === 'true'
+                })
+            });
+            document.getElementById('ruleEditDialog').close();
+            showBanner('info', `Updated alarm rule #${id}.`);
+            await refreshRules();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function assignWo(id) {
+        try {
+            const technicianId = Number(document.getElementById('tech-' + id).value);
+            await apiFetch(`/work-orders/${id}/assign`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ technicianId })
+            });
+            await refreshWorkOrders();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function startWo(id) {
+        try {
+            await apiFetch(`/work-orders/${id}/start`, { method: 'POST' });
+            await refreshWorkOrders();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function closeWo(id) {
+        const notes = prompt('Enter technician closing notes:');
+        if (!notes || !notes.trim()) return;
+        try {
+            await apiFetch(`/work-orders/${id}/close`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ notes: notes.trim() })
+            });
+            await refreshWorkOrders();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function openHistory(id) {
+        try {
+            const detail = await apiFetch(`/work-orders/${id}`);
+            document.getElementById('historyTitle').textContent = `Work Order #${detail.id} — ${detail.title}`;
+            const rows = detail.history.map(h => `<tr>
+                <td>${escapeHtml(h.createdAt)}</td>
+                <td><strong>${escapeHtml(h.eventType)}</strong></td>
+                <td>${escapeHtml(h.actor)}</td>
+                <td>${escapeHtml(h.note)}</td>
+            </tr>`).join('');
+            document.getElementById('historyContent').innerHTML = `
+                <p style="font-size:0.875rem;color:var(--muted);">${escapeHtml(detail.description)}</p>
+                <table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Actor</th><th>Note</th></tr></thead>
+                <tbody>${rows}</tbody></table>`;
+            document.getElementById('historyDialog').showModal();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function runPmCheck() {
+        try {
+            const created = await apiFetch('/work-orders/preventive-maintenance/run', { method: 'POST' });
+            showBanner('info', `Preventive maintenance scan complete: created ${created.length} FCU work order(s).`);
+            await refreshWorkOrders();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    setInterval(() => {
+        if (document.getElementById('autoRefresh').checked) {
+            refreshAll();
+        }
+    }, 5000);
+
+    refreshAll();
+</script>
+</body>
+</html>

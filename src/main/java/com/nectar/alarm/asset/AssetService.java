@@ -29,9 +29,12 @@ public class AssetService {
         this.clock = clock;
     }
 
-    public List<AssetSummary> listAssets() {
+    public List<AssetSummary> listAssets(String buildingName) {
         return assetRepository.findAllByOrderByIdAsc().stream()
                 .map(AssetSummary::from)
+                .filter(summary -> buildingName == null
+                        || buildingName.isBlank()
+                        || summary.building().equalsIgnoreCase(buildingName.trim()))
                 .toList();
     }
 
