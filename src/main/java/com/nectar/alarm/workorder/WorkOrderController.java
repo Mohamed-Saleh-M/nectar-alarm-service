@@ -17,9 +17,13 @@ import java.util.List;
 public class WorkOrderController {
 
     private final WorkOrderService workOrderService;
+    private final PreventiveMaintenanceScheduler preventiveMaintenanceScheduler;
 
-    public WorkOrderController(WorkOrderService workOrderService) {
+    public WorkOrderController(
+            WorkOrderService workOrderService,
+            PreventiveMaintenanceScheduler preventiveMaintenanceScheduler) {
         this.workOrderService = workOrderService;
+        this.preventiveMaintenanceScheduler = preventiveMaintenanceScheduler;
     }
 
     @GetMapping("/work-orders")
@@ -56,5 +60,10 @@ public class WorkOrderController {
     @GetMapping("/technicians")
     public List<TechnicianResponse> listTechnicians() {
         return workOrderService.listTechnicians();
+    }
+
+    @PostMapping("/work-orders/preventive-maintenance/run")
+    public List<WorkOrderSummaryResponse> runPreventiveMaintenance() {
+        return preventiveMaintenanceScheduler.generateDueWorkOrders();
     }
 }
