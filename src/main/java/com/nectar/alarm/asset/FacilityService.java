@@ -1,6 +1,9 @@
 package com.nectar.alarm.asset;
 
+import com.nectar.alarm.common.InvalidPayloadException;
+import com.nectar.alarm.common.InvalidStateTransitionException;
 import com.nectar.alarm.common.PagedResponse;
+import com.nectar.alarm.common.ResourceNotFoundException;
 import com.nectar.alarm.rules.Alarm;
 import com.nectar.alarm.rules.AlarmRepository;
 import com.nectar.alarm.rules.AlarmStatus;
@@ -8,22 +11,28 @@ import com.nectar.alarm.workorder.WorkOrder;
 import com.nectar.alarm.workorder.WorkOrderRepository;
 import com.nectar.alarm.workorder.WorkOrderStatus;
 import jakarta.persistence.EntityManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Aggregates building and floor hierarchy summaries with asset counts and live indicators.
+ * Aggregates and manages the Building -> Floor -> Room -> Asset hierarchy.
  */
 @Service
 @Transactional(readOnly = true)
 public class FacilityService {
+
+    private static final Logger log = LoggerFactory.getLogger(FacilityService.class);
 
     private final AssetRepository assetRepository;
     private final AlarmRepository alarmRepository;
@@ -42,22 +51,42 @@ public class FacilityService {
     }
 
     public List<FacilitySummary> listFacilities() {
+        List<Building> buildings = entityManager.createQuery(
+                "SELECT b FROM Building b ORDER BY b.id ASC",
+                Building.class).getResultList();
+        List<Floor> floors = entityManager.createQuery(
+                "SELECT f FROM Floor f JOIN FETCH f.building",
+                Floor.class).getResultList();
+        List<Room> rooms = entityManager.createQuery(
+                "SELECT r FROM Room r JOIN FETCH r.floor JOIN FETCH r.floor.building",
+                Room.class).getResultList();
         List<Asset> assets = assetRepository.findAllByOrderByIdAsc();
+
         Map<Long, BuildingAccumulator> byBuilding = new LinkedHashMap<>();
+        for (Building b : buildings) {
+            byBuilding.put(b.getId(), new BuildingAccumulator(b.getId(), b.getName()));
+        }
+        for (Floor floor : floors) {
+            BuildingAccumulator acc = byBuilding.get(floor.getBuilding().getId());
+            if (acc != null) {
+                acc.floorIds.add(floor.getId());
+            }
+        }
+        for (Room room : rooms) {
+            BuildingAccumulator acc = byBuilding.get(room.getFloor().getBuilding().getId());
+            if (acc != null) {
+                acc.roomIds.add(room.getId());
+            }
+        }
+
         Map<String, Long> assetBuildingIds = new HashMap<>();
-
         for (Asset asset : assets) {
-            Room room = asset.getRoom();
-            Floor floor = room.getFloor();
-            Building building = floor.getBuilding();
+            Building building = asset.getRoom().getFloor().getBuilding();
             assetBuildingIds.put(asset.getId(), building.getId());
-
-            BuildingAccumulator acc = byBuilding.computeIfAbsent(
-                    building.getId(),
-                    id -> new BuildingAccumulator(building.getId(), building.getName()));
-            acc.floorIds.add(floor.getId());
-            acc.roomIds.add(room.getId());
-            acc.assetCount++;
+            BuildingAccumulator acc = byBuilding.get(building.getId());
+            if (acc != null) {
+                acc.assetCount++;
+            }
         }
 
         for (Alarm alarm : alarmRepository.findByStatusOrderByRaisedAtDescIdDesc(AlarmStatus.ACTIVE)) {
@@ -117,6 +146,326 @@ public class FacilityService {
                 .toList();
 
         return PagedResponse.slice(matchingFloors, page, size);
+    }
+
+    @Transactional
+    public FloorSummary createFloor(CreateFloorRequest request) {
+        String buildingName = request.building().trim();
+        Building building = entityManager.createQuery(
+                        "SELECT b FROM Building b WHERE LOWER(b.name) = LOWER(:name)",
+                        Building.class)
+                .setParameter("name", buildingName)
+                .getResultStream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Building not found: " + buildingName));
+
+        String floorName = request.name().trim();
+        List<Floor> existingFloors = entityManager.createQuery(
+                        "SELECT f FROM Floor f WHERE f.building.id = :buildingId ORDER BY f.floorNumber ASC, f.id ASC",
+                        Floor.class)
+                .setParameter("buildingId", building.getId())
+                .getResultList();
+
+        boolean duplicateName = existingFloors.stream()
+                .anyMatch(f -> f.getName().equalsIgnoreCase(floorName));
+        if (duplicateName) {
+            throw new InvalidStateTransitionException(
+                    "Floor '" + floorName + "' already exists in " + building.getName());
+        }
+
+        int resolvedFloorNumber = resolveFloorNumber(request.floorNumber(), existingFloors, building.getName());
+        List<String> normalizedRooms = validateAndDeduplicateRooms(request.rooms());
+
+        Floor floor = new Floor(building, floorName, resolvedFloorNumber);
+        entityManager.persist(floor);
+        entityManager.flush();
+
+        for (String roomName : normalizedRooms) {
+            entityManager.persist(new Room(floor, roomName));
+        }
+        entityManager.flush();
+
+        log.info("Floor created: id={} building='{}' name='{}' floorNumber={} rooms={}",
+                floor.getId(), building.getName(), floor.getName(), floor.getFloorNumber(), normalizedRooms.size());
+
+        return new FloorSummary(
+                floor.getId(),
+                floor.getName(),
+                floor.getFloorNumber(),
+                building.getName(),
+                normalizedRooms.size(),
+                0);
+    }
+
+    public List<RoomSummary> listFloorRooms(Long floorId) {
+        Floor floor = requireFloor(floorId);
+        List<Room> rooms = entityManager.createQuery(
+                        "SELECT r FROM Room r WHERE r.floor.id = :floorId ORDER BY r.name ASC, r.id ASC",
+                        Room.class)
+                .setParameter("floorId", floor.getId())
+                .getResultList();
+
+        Map<Long, Integer> assetCountsByRoom = new HashMap<>();
+        for (Asset asset : assetRepository.findAllByOrderByIdAsc()) {
+            if (asset.getRoom().getFloor().getId().equals(floor.getId())) {
+                assetCountsByRoom.merge(asset.getRoom().getId(), 1, Integer::sum);
+            }
+        }
+
+        return rooms.stream()
+                .map(r -> new RoomSummary(r.getId(), r.getName(), assetCountsByRoom.getOrDefault(r.getId(), 0)))
+                .toList();
+    }
+
+    @Transactional
+    public RoomSummary createRoom(Long floorId, CreateRoomRequest request) {
+        Floor floor = requireFloor(floorId);
+        String roomName = request.name().trim();
+
+        List<Room> existingRooms = entityManager.createQuery(
+                        "SELECT r FROM Room r WHERE r.floor.id = :floorId",
+                        Room.class)
+                .setParameter("floorId", floor.getId())
+                .getResultList();
+        boolean duplicate = existingRooms.stream()
+                .anyMatch(r -> r.getName().equalsIgnoreCase(roomName));
+        if (duplicate) {
+            throw new InvalidStateTransitionException(
+                    "Room '" + roomName + "' already exists on " + floor.getName());
+        }
+
+        Room room = new Room(floor, roomName);
+        entityManager.persist(room);
+        entityManager.flush();
+
+        log.info("Room created: id={} floorId={} floor='{}' name='{}'",
+                room.getId(), floor.getId(), floor.getName(), room.getName());
+
+        return new RoomSummary(room.getId(), room.getName(), 0);
+    }
+
+    @Transactional
+    public FloorSummary updateFloor(Long floorId, UpdateFloorRequest request) {
+        Floor floor = entityManager.createQuery(
+                        "SELECT f FROM Floor f JOIN FETCH f.building WHERE f.id = :id",
+                        Floor.class)
+                .setParameter("id", floorId)
+                .getResultStream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Floor not found: " + floorId));
+
+        String newName = request.name().trim();
+        int newNumber = request.floorNumber() != null ? request.floorNumber() : floor.getFloorNumber();
+
+        List<Floor> buildingFloors = entityManager.createQuery(
+                        "SELECT f FROM Floor f WHERE f.building.id = :buildingId",
+                        Floor.class)
+                .setParameter("buildingId", floor.getBuilding().getId())
+                .getResultList();
+
+        boolean duplicateName = buildingFloors.stream()
+                .anyMatch(f -> !f.getId().equals(floorId) && f.getName().equalsIgnoreCase(newName));
+        if (duplicateName) {
+            throw new InvalidStateTransitionException(
+                    "Floor '" + newName + "' already exists in " + floor.getBuilding().getName());
+        }
+
+        boolean duplicateNumber = buildingFloors.stream()
+                .anyMatch(f -> !f.getId().equals(floorId) && f.getFloorNumber() == newNumber);
+        if (duplicateNumber) {
+            throw new InvalidStateTransitionException(
+                    "Floor number " + newNumber + " already exists in " + floor.getBuilding().getName());
+        }
+
+        floor.update(newName, newNumber);
+        entityManager.flush();
+
+        int roomCount = entityManager.createQuery(
+                        "SELECT COUNT(r) FROM Room r WHERE r.floor.id = :floorId", Long.class)
+                .setParameter("floorId", floorId)
+                .getSingleResult()
+                .intValue();
+        int assetCount = entityManager.createQuery(
+                        "SELECT COUNT(a) FROM Asset a WHERE a.room.floor.id = :floorId", Long.class)
+                .setParameter("floorId", floorId)
+                .getSingleResult()
+                .intValue();
+
+        log.info("Floor updated: id={} name='{}' floorNumber={}", floorId, newName, newNumber);
+        return new FloorSummary(
+                floor.getId(),
+                floor.getName(),
+                floor.getFloorNumber(),
+                floor.getBuilding().getName(),
+                roomCount,
+                assetCount);
+    }
+
+    @Transactional
+    public void deleteFloor(Long floorId, boolean force) {
+        Floor floor = requireFloor(floorId);
+        List<String> assetIds = entityManager.createQuery(
+                        "SELECT a.id FROM Asset a WHERE a.room.floor.id = :floorId", String.class)
+                .setParameter("floorId", floorId)
+                .getResultList();
+
+        if (!assetIds.isEmpty() && !force) {
+            throw new InvalidStateTransitionException(
+                    "Floor '" + floor.getName() + "' contains " + assetIds.size()
+                            + " asset(s). Confirm cascade deletion to delete this floor and all its assets.");
+        }
+
+        deleteAssetsByIds(assetIds);
+        entityManager.createQuery("DELETE FROM Room r WHERE r.floor.id = :floorId")
+                .setParameter("floorId", floorId)
+                .executeUpdate();
+        entityManager.createQuery("DELETE FROM Floor f WHERE f.id = :floorId")
+                .setParameter("floorId", floorId)
+                .executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
+
+        log.info("Floor deleted: id={} name='{}' deletedAssets={}", floorId, floor.getName(), assetIds.size());
+    }
+
+    @Transactional
+    public RoomSummary updateRoom(Long floorId, Long roomId, UpdateRoomRequest request) {
+        Room room = requireRoomOnFloor(floorId, roomId);
+        String newName = request.name().trim();
+
+        List<Room> floorRooms = entityManager.createQuery(
+                        "SELECT r FROM Room r WHERE r.floor.id = :floorId", Room.class)
+                .setParameter("floorId", floorId)
+                .getResultList();
+        boolean duplicate = floorRooms.stream()
+                .anyMatch(r -> !r.getId().equals(roomId) && r.getName().equalsIgnoreCase(newName));
+        if (duplicate) {
+            throw new InvalidStateTransitionException(
+                    "Room '" + newName + "' already exists on " + room.getFloor().getName());
+        }
+
+        room.rename(newName);
+        entityManager.flush();
+
+        int assetCount = entityManager.createQuery(
+                        "SELECT COUNT(a) FROM Asset a WHERE a.room.id = :roomId", Long.class)
+                .setParameter("roomId", roomId)
+                .getSingleResult()
+                .intValue();
+
+        log.info("Room renamed: id={} floorId={} name='{}'", roomId, floorId, newName);
+        return new RoomSummary(room.getId(), room.getName(), assetCount);
+    }
+
+    @Transactional
+    public void deleteRoom(Long floorId, Long roomId, boolean force) {
+        Room room = requireRoomOnFloor(floorId, roomId);
+        List<String> assetIds = entityManager.createQuery(
+                        "SELECT a.id FROM Asset a WHERE a.room.id = :roomId", String.class)
+                .setParameter("roomId", roomId)
+                .getResultList();
+
+        if (!assetIds.isEmpty() && !force) {
+            throw new InvalidStateTransitionException(
+                    "Room '" + room.getName() + "' contains " + assetIds.size()
+                            + " asset(s). Confirm cascade deletion to delete this room and all its assets.");
+        }
+
+        deleteAssetsByIds(assetIds);
+        entityManager.createQuery("DELETE FROM Room r WHERE r.id = :roomId")
+                .setParameter("roomId", roomId)
+                .executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
+
+        log.info("Room deleted: id={} floorId={} name='{}' deletedAssets={}",
+                roomId, floorId, room.getName(), assetIds.size());
+    }
+
+    private Room requireRoomOnFloor(Long floorId, Long roomId) {
+        Room room = entityManager.createQuery(
+                        "SELECT r FROM Room r JOIN FETCH r.floor WHERE r.id = :roomId AND r.floor.id = :floorId",
+                        Room.class)
+                .setParameter("roomId", roomId)
+                .setParameter("floorId", floorId)
+                .getResultStream()
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Room " + roomId + " not found on floor " + floorId));
+        return room;
+    }
+
+    private void deleteAssetsByIds(List<String> assetIds) {
+        if (assetIds == null || assetIds.isEmpty()) {
+            return;
+        }
+        entityManager.createQuery(
+                        "DELETE FROM WorkOrderHistory h WHERE h.workOrder.id IN "
+                                + "(SELECT w.id FROM WorkOrder w WHERE w.asset.id IN :assetIds "
+                                + "OR w.alarm.id IN (SELECT al.id FROM Alarm al WHERE al.asset.id IN :assetIds))")
+                .setParameter("assetIds", assetIds)
+                .executeUpdate();
+        entityManager.createQuery(
+                        "DELETE FROM WorkOrder w WHERE w.asset.id IN :assetIds "
+                                + "OR w.alarm.id IN (SELECT al.id FROM Alarm al WHERE al.asset.id IN :assetIds)")
+                .setParameter("assetIds", assetIds)
+                .executeUpdate();
+        entityManager.createQuery("DELETE FROM Alarm a WHERE a.asset.id IN :assetIds")
+                .setParameter("assetIds", assetIds)
+                .executeUpdate();
+        entityManager.createQuery("DELETE FROM Reading r WHERE r.asset.id IN :assetIds")
+                .setParameter("assetIds", assetIds)
+                .executeUpdate();
+        entityManager.createQuery("DELETE FROM Asset a WHERE a.id IN :assetIds")
+                .setParameter("assetIds", assetIds)
+                .executeUpdate();
+    }
+
+    private Floor requireFloor(Long floorId) {
+        Floor floor = entityManager.find(Floor.class, floorId);
+        if (floor == null) {
+            throw new ResourceNotFoundException("Floor not found: " + floorId);
+        }
+        return floor;
+    }
+
+    private int resolveFloorNumber(Integer requested, List<Floor> existingFloors, String buildingName) {
+        if (requested == null) {
+            return existingFloors.stream()
+                    .mapToInt(Floor::getFloorNumber)
+                    .max()
+                    .orElse(0) + 1;
+        }
+        boolean duplicateNumber = existingFloors.stream()
+                .anyMatch(f -> f.getFloorNumber() == requested);
+        if (duplicateNumber) {
+            throw new InvalidStateTransitionException(
+                    "Floor number " + requested + " already exists in " + buildingName);
+        }
+        return requested;
+    }
+
+    private List<String> validateAndDeduplicateRooms(List<String> rawRooms) {
+        if (rawRooms == null || rawRooms.isEmpty()) {
+            return List.of();
+        }
+        List<String> normalized = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String raw : rawRooms) {
+            if (raw == null || raw.isBlank()) {
+                throw new InvalidPayloadException("Room name must not be blank");
+            }
+            String trimmed = raw.trim();
+            if (trimmed.length() > 120) {
+                throw new InvalidPayloadException("Room name must be at most 120 characters");
+            }
+            String key = trimmed.toLowerCase(Locale.ROOT);
+            if (!seen.add(key)) {
+                throw new InvalidStateTransitionException("Duplicate room name '" + trimmed + "' in floor request");
+            }
+            normalized.add(trimmed);
+        }
+        return normalized;
     }
 
     private static final class BuildingAccumulator {

@@ -55,4 +55,9 @@ public class Floor {
     public int getFloorNumber() {
         return floorNumber;
     }
+
+    public void update(String name, int floorNumber) {
+        this.name = name;
+        this.floorNumber = floorNumber;
+    }
 }

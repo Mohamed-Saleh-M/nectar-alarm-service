@@ -273,5 +273,8 @@ async function apiFetch(path, options = {}, { redirectOn401 = true } = {}) {
         throw new Error(errText);
     }
     setNavStatus('ok');
+    if (res.status === 204) {
+        return null;
+    }
     return res.json();
 }

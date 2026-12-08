@@ -272,8 +272,18 @@
         <section class="section">
             <div class="section-header">
                 <h2>Floors</h2>
+                <div class="controls">
+                    <button id="addFloorHeaderBtn" class="icon-btn icon-btn-primary" type="button"
+                            onclick="openCreateFloorModal()" title="Add floor" aria-label="Add floor">
+                        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
             </div>
-            <div class="table-scroll-wrap">
+            <div id="floorsEmptyState" class="empty-state-box" style="display:none;">
+                <div>No floors are configured yet.</div>
+                <button class="primary" type="button" onclick="openCreateFloorModal()">+ Add Floor</button>
+            </div>
+            <div id="floorsTableWrap" class="table-scroll-wrap">
                 <div class="table-scroll-box">
                     <table>
                         <thead>
@@ -283,6 +293,7 @@
                             <th data-sort="text">Building</th>
                             <th class="col-center" data-sort="num">Rooms</th>
                             <th class="col-center" data-sort="num">Assets</th>
+                            <th class="col-center">Actions</th>
                         </tr>
                         </thead>
                         <tbody id="floorsTableBody"></tbody>
@@ -472,18 +483,151 @@
     <div id="historyContent"></div>
 </dialog>
 
-<!-- Pop-up: Floor Assets -->
+<!-- Pop-up: Floor Assets & Rooms -->
 <dialog id="floorAssetsDialog" class="dialog-wide">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
         <div>
             <h3 id="floorModalTitle" style="margin:0;">Floor Assets</h3>
             <div id="floorModalSubtitle" class="subtitle"></div>
         </div>
-        <button class="icon-btn" type="button" onclick="document.getElementById('floorAssetsDialog').close()" title="Close" aria-label="Close">
+        <div class="controls">
+            <button class="icon-btn icon-btn-primary" type="button" onclick="openCreateRoomModal()" title="Add room to this floor" aria-label="Add room">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="icon-btn" type="button" onclick="document.getElementById('floorAssetsDialog').close()" title="Close" aria-label="Close">
+                <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+    </div>
+    <div id="floorAssetsContent"></div>
+</dialog>
+
+<!-- Pop-up: Add Floor -->
+<dialog id="createFloorDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Add Floor</h3>
+            <div id="createFloorSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('createFloorDialog').close()" title="Close" aria-label="Close">
             <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
     </div>
-    <div id="floorAssetsContent"></div>
+    <div id="createFloorError" class="banner"></div>
+    <form id="createFloorForm" onsubmit="submitCreateFloor(event)">
+        <div class="sim-form-row" style="margin-bottom:12px;">
+            <label>Floor Number
+                <input id="newFloorNumber" type="number" step="1" required>
+            </label>
+            <label>Floor Name
+                <input id="newFloorName" type="text" maxlength="120" required placeholder="e.g. Floor 3">
+            </label>
+        </div>
+        <label class="login-field" style="margin-bottom:4px;">
+            Rooms on Floor (optional)
+            <div style="display:flex;gap:8px;align-items:center;">
+                <input id="pendingRoomInput" type="text" maxlength="120" placeholder="e.g. Conference Room A"
+                       onkeydown="if (event.key === 'Enter') { event.preventDefault(); addPendingRoom(); }">
+                <button class="icon-btn icon-btn-primary" type="button" onclick="addPendingRoom()" title="Add room" aria-label="Add room">
+                    <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+            </div>
+        </label>
+        <div id="pendingRoomsList" class="room-chip-list"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+            <button class="primary" type="submit">Add Floor</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Add Room -->
+<dialog id="createRoomDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Add Room</h3>
+            <div id="createRoomSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('createRoomDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="createRoomError" class="banner"></div>
+    <form id="createRoomForm" onsubmit="submitCreateRoom(event)">
+        <label class="login-field" style="margin-bottom:14px;">
+            Room Name
+            <input id="newRoomName" type="text" maxlength="120" required placeholder="e.g. Electrical Closet">
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Add Room</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Edit Floor -->
+<dialog id="editFloorDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Rename / Edit Floor</h3>
+            <div id="editFloorSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('editFloorDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="editFloorError" class="banner"></div>
+    <form id="editFloorForm" onsubmit="submitEditFloor(event)">
+        <input type="hidden" id="editFloorId">
+        <div class="sim-form-row" style="margin-bottom:14px;">
+            <label>Floor Number
+                <input id="editFloorNumber" type="number" step="1" required>
+            </label>
+            <label>Floor Name
+                <input id="editFloorName" type="text" maxlength="120" required>
+            </label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Save Floor</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Rename Room -->
+<dialog id="editRoomDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Rename Room</h3>
+            <div id="editRoomSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('editRoomDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="editRoomError" class="banner"></div>
+    <form id="editRoomForm" onsubmit="submitEditRoom(event)">
+        <input type="hidden" id="editRoomId">
+        <label class="login-field" style="margin-bottom:14px;">
+            Room Name
+            <input id="editRoomName" type="text" maxlength="120" required>
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Save Room</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Confirm Delete (Floor / Room) -->
+<dialog id="confirmDeleteDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <h3 id="confirmDeleteTitle" style="margin:0;">Confirm Deletion</h3>
+        <button class="icon-btn" type="button" onclick="document.getElementById('confirmDeleteDialog').close()" title="Cancel" aria-label="Cancel">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="confirmDeleteWarning" class="banner"></div>
+    <p id="confirmDeleteMessage" style="margin:8px 0 18px;font-size:0.92rem;color:var(--text);"></p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn-danger" type="button" onclick="submitConfirmDelete()">Delete</button>
+    </div>
 </dialog>
 
 <!-- Pop-up: Asset Live Telemetry -->
@@ -856,6 +1000,8 @@
     const ICON_ASSIGN = `<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>`;
     const ICON_START = `<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
     const ICON_CLOSE = `<svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+    const ICON_EDIT = `<svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
+    const ICON_DELETE = `<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
 
     function renderAlarmRows(alarms) {
         return alarms.map(a => {
@@ -1164,6 +1310,11 @@
         refreshAssetsTab();
     }
 
+    let currentFloors = [];
+    let pendingRooms = [];
+    let activeFloorContext = null;
+    let pendingDeleteAction = null;
+
     async function refreshFloorsTab() {
         const params = new URLSearchParams({
             building: buildingParam,
@@ -1171,22 +1322,164 @@
             size: String(PAGE_SIZE)
         });
         const pageResp = await apiFetch('/floors?' + params.toString());
+        currentFloors = pageResp.content || [];
+
+        const hasFloors = pageResp.totalElements > 0;
+        document.getElementById('addFloorHeaderBtn').style.display = hasFloors ? 'inline-flex' : 'none';
+        document.getElementById('floorsEmptyState').style.display = hasFloors ? 'none' : 'flex';
+        document.getElementById('floorsTableWrap').style.display = hasFloors ? 'block' : 'none';
+        document.getElementById('floorsPagination').style.display = hasFloors ? 'flex' : 'none';
+
         const tbody = document.getElementById('floorsTableBody');
-        tbody.innerHTML = pageResp.content.length
-            ? pageResp.content.map(f => `<tr class="clickable-row" onclick="openFloorModal('${escapeHtml(f.name)}', ${escapeHtml(f.floorNumber)})" title="Click to inspect rooms and assets on ${escapeHtml(f.name)}">
+        tbody.innerHTML = currentFloors.length
+            ? currentFloors.map(f => `<tr class="clickable-row" onclick="openFloorModal(${f.id}, '${escapeHtml(f.name)}', ${escapeHtml(f.floorNumber)})" title="Click to inspect rooms and assets on ${escapeHtml(f.name)}">
                 <td data-sort-value="${escapeHtml(f.floorNumber)}">${escapeHtml(f.floorNumber)}</td>
                 <td><strong>${escapeHtml(f.name)}</strong></td>
                 <td>${escapeHtml(f.building)}</td>
                 <td class="col-center" data-sort-value="${escapeHtml(f.roomCount)}">${escapeHtml(f.roomCount)}</td>
                 <td class="col-center" data-sort-value="${escapeHtml(f.assetCount)}"><strong>${escapeHtml(f.assetCount)}</strong></td>
+                <td class="col-center" onclick="event.stopPropagation()">
+                    <div class="actions-cell">
+                        <button class="icon-btn icon-btn-accent" type="button" onclick="openEditFloorModal(${f.id})"
+                                title="Rename or edit floor" aria-label="Rename floor">${ICON_EDIT}</button>
+                        <button class="icon-btn icon-btn-danger" type="button" onclick="promptDeleteFloor(${f.id})"
+                                title="Delete floor" aria-label="Delete floor">${ICON_DELETE}</button>
+                    </div>
+                </td>
             </tr>`).join('')
-            : renderEmptyRow(5, 'No floors found.');
+            : '';
         renderPagination('floorsPagination', pageResp, 'goFloorsPage');
     }
 
     function goFloorsPage(page) {
         pageState.floors = Math.max(page, 0);
         refreshFloorsTab();
+    }
+
+    function showDialogError(elementId, message) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        if (!message) {
+            el.className = 'banner';
+            el.textContent = '';
+            return;
+        }
+        el.className = 'banner error';
+        el.textContent = message;
+    }
+
+    async function openCreateFloorModal() {
+        showDialogError('createFloorError', '');
+        document.getElementById('createFloorForm').reset();
+        document.getElementById('createFloorSubtitle').textContent = buildingParam;
+        pendingRooms = [];
+        renderPendingRooms();
+
+        // Fetch existing floors to determine next floor number and validate uniqueness client-side.
+        let existing = currentFloors;
+        try {
+            const firstPage = await apiFetch(`/floors?building=${encodeURIComponent(buildingParam)}&page=0&size=10`);
+            existing = firstPage.content || [];
+            if (firstPage.totalPages > 1) {
+                const lastPage = await apiFetch(`/floors?building=${encodeURIComponent(buildingParam)}&page=${firstPage.totalPages - 1}&size=10`);
+                existing = existing.concat(lastPage.content || []);
+            }
+            currentFloors = existing;
+        } catch (_) {}
+
+        const maxFloorNum = existing.reduce((max, f) => Math.max(max, Number(f.floorNumber) || 0), 0);
+        document.getElementById('newFloorNumber').value = String(maxFloorNum + 1);
+        document.getElementById('createFloorDialog').showModal();
+    }
+
+    function renderPendingRooms() {
+        const listEl = document.getElementById('pendingRoomsList');
+        listEl.innerHTML = pendingRooms.map((room, idx) => `
+            <span class="room-chip">
+                <span>${escapeHtml(room)}</span>
+                <button type="button" onclick="removePendingRoom(${idx})" title="Remove room" aria-label="Remove room">&times;</button>
+            </span>`).join('');
+    }
+
+    function removePendingRoom(idx) {
+        pendingRooms.splice(idx, 1);
+        renderPendingRooms();
+    }
+
+    function addPendingRoom() {
+        showDialogError('createFloorError', '');
+        const input = document.getElementById('pendingRoomInput');
+        const name = input.value.trim();
+        if (!name) return;
+        if (name.length > 120) {
+            showDialogError('createFloorError', 'Room name must be at most 120 characters.');
+            return;
+        }
+        if (pendingRooms.some(r => r.toLowerCase() === name.toLowerCase())) {
+            showDialogError('createFloorError', `Room '${name}' is already listed on this floor.`);
+            return;
+        }
+        pendingRooms.push(name);
+        input.value = '';
+        renderPendingRooms();
+    }
+
+    async function submitCreateFloor(event) {
+        event.preventDefault();
+        showDialogError('createFloorError', '');
+
+        const rawNumber = document.getElementById('newFloorNumber').value.trim();
+        const floorNumber = Number(rawNumber);
+        const floorName = document.getElementById('newFloorName').value.trim();
+
+        if (!rawNumber || !Number.isInteger(floorNumber)) {
+            showDialogError('createFloorError', 'Floor number must be a whole integer.');
+            return;
+        }
+        if (!floorName || floorName.length > 120) {
+            showDialogError('createFloorError', 'Floor name is required and must be at most 120 characters.');
+            return;
+        }
+        if (currentFloors.some(f => f.name.toLowerCase() === floorName.toLowerCase())) {
+            showDialogError('createFloorError', `Floor '${floorName}' already exists in ${buildingParam}.`);
+            return;
+        }
+        if (currentFloors.some(f => Number(f.floorNumber) === floorNumber)) {
+            showDialogError('createFloorError', `Floor number ${floorNumber} already exists in ${buildingParam}.`);
+            return;
+        }
+
+        const unsubmittedRoom = document.getElementById('pendingRoomInput').value.trim();
+        const roomsToCreate = [...pendingRooms];
+        if (unsubmittedRoom) {
+            if (unsubmittedRoom.length > 120) {
+                showDialogError('createFloorError', 'Room name must be at most 120 characters.');
+                return;
+            }
+            if (roomsToCreate.some(r => r.toLowerCase() === unsubmittedRoom.toLowerCase())) {
+                showDialogError('createFloorError', `Room '${unsubmittedRoom}' is already listed on this floor.`);
+                return;
+            }
+            roomsToCreate.push(unsubmittedRoom);
+        }
+
+        try {
+            await apiFetch('/floors', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    building: buildingParam,
+                    name: floorName,
+                    floorNumber,
+                    rooms: roomsToCreate
+                })
+            });
+            document.getElementById('createFloorDialog').close();
+            showBanner('info', `Added '${floorName}' with ${roomsToCreate.length} room(s).`);
+            await refreshFloorsTab();
+        } catch (err) {
+            showDialogError('createFloorError', err.message);
+        }
     }
 
     function toggleRoomAccordion(headerBtn) {
@@ -1200,7 +1493,7 @@
         if (label) label.textContent = next ? 'Collapse' : 'Expand';
     }
 
-    async function openFloorModal(floorName, floorNumber) {
+    async function openFloorModal(floorId, floorName, floorNumber) {
         try {
             const params = new URLSearchParams({
                 building: buildingParam,
@@ -1208,54 +1501,290 @@
                 page: '0',
                 size: String(PAGE_SIZE)
             });
-            const pageResp = await apiFetch('/assets?' + params.toString());
+            const [rooms, pageResp] = await Promise.all([
+                apiFetch(`/floors/${floorId}/rooms`),
+                apiFetch('/assets?' + params.toString())
+            ]);
             const floorAssets = pageResp.content || [];
+            activeFloorContext = { id: floorId, name: floorName, floorNumber, rooms };
+
             document.getElementById('floorModalTitle').textContent = `${floorName} (Level ${floorNumber})`;
             document.getElementById('floorModalSubtitle').textContent =
-                `${buildingParam} · ${pageResp.totalElements} asset(s) across rooms — expand a room to inspect telemetry`;
+                `${buildingParam} · ${rooms.length} room(s) · ${pageResp.totalElements} asset(s) — expand a room to inspect telemetry`;
 
             const container = document.getElementById('floorAssetsContent');
-            if (!floorAssets.length) {
-                container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:36px 0;">No assets registered on this floor.</p>';
+            if (!rooms.length) {
+                container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:36px 0;">No rooms added to this floor yet. Click + above to add a room.</p>';
             } else {
                 const latestList = await Promise.all(floorAssets.map(async asset => {
                     assetsById.set(asset.id, asset);
                     return apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
                 }));
 
-                const byRoom = new Map();
+                const assetsByRoom = new Map();
                 floorAssets.forEach((asset, idx) => {
-                    if (!byRoom.has(asset.room)) byRoom.set(asset.room, []);
-                    byRoom.get(asset.room).push({ asset, latest: latestList[idx] });
+                    if (!assetsByRoom.has(asset.room)) assetsByRoom.set(asset.room, []);
+                    assetsByRoom.get(asset.room).push({ asset, latest: latestList[idx] });
                 });
 
-                container.innerHTML = Array.from(byRoom.entries()).map(([roomName, entries]) => {
-                    const cardsHtml = entries.map(e => buildAssetCardHtml(
-                        e.asset,
-                        e.latest,
-                        assetHealthState.get(e.asset.id)?.health || deriveReadingHealth(e.latest)
-                    )).join('');
+                container.innerHTML = rooms.map(room => {
+                    const entries = assetsByRoom.get(room.name) || [];
+                    const cardsHtml = entries.length
+                        ? `<div class="floor-assets-grid">${entries.map(e => buildAssetCardHtml(
+                            e.asset,
+                            e.latest,
+                            assetHealthState.get(e.asset.id)?.health || deriveReadingHealth(e.latest)
+                        )).join('')}</div>`
+                        : `<div style="color:var(--text-muted);font-size:0.85rem;padding:6px 0;">No assets installed in this room yet.</div>`;
                     const countLabel = `${entries.length} ${entries.length === 1 ? 'asset' : 'assets'}`;
                     return `<div class="room-accordion" data-expanded="false">
-                        <button class="room-accordion-header" type="button" aria-expanded="false" onclick="toggleRoomAccordion(this)">
+                        <div class="room-accordion-header" role="button" tabindex="0" aria-expanded="false"
+                             onclick="toggleRoomAccordion(this)"
+                             onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleRoomAccordion(this); }">
                             <div class="room-accordion-title">
-                                <strong>${escapeHtml(roomName)}</strong>
+                                <strong>${escapeHtml(room.name)}</strong>
                                 <span class="collapsed-pill">${escapeHtml(countLabel)}</span>
                             </div>
-                            <span class="room-expand-cue">
-                                <span class="expand-label">Expand</span>
-                                <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                            </span>
-                        </button>
-                        <div class="room-accordion-body">
-                            <div class="floor-assets-grid">${cardsHtml}</div>
+                            <div class="room-accordion-actions">
+                                <div class="actions-cell" onclick="event.stopPropagation()">
+                                    <button class="icon-btn icon-btn-accent" type="button" onclick="openEditRoomModal(${room.id})"
+                                            title="Rename room" aria-label="Rename room">${ICON_EDIT}</button>
+                                    <button class="icon-btn icon-btn-danger" type="button" onclick="promptDeleteRoom(${room.id})"
+                                            title="Delete room" aria-label="Delete room">${ICON_DELETE}</button>
+                                </div>
+                                <span class="room-expand-cue">
+                                    <span class="expand-label">Expand</span>
+                                    <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                                </span>
+                            </div>
                         </div>
+                        <div class="room-accordion-body">${cardsHtml}</div>
                     </div>`;
                 }).join('');
             }
-            document.getElementById('floorAssetsDialog').showModal();
+            if (!document.getElementById('floorAssetsDialog').open) {
+                document.getElementById('floorAssetsDialog').showModal();
+            }
         } catch (err) {
             showBanner('error', err.message);
+        }
+    }
+
+    function openCreateRoomModal() {
+        if (!activeFloorContext) return;
+        showDialogError('createRoomError', '');
+        document.getElementById('createRoomForm').reset();
+        document.getElementById('createRoomSubtitle').textContent =
+            `${activeFloorContext.name} · ${buildingParam}`;
+        document.getElementById('createRoomDialog').showModal();
+    }
+
+    async function submitCreateRoom(event) {
+        event.preventDefault();
+        if (!activeFloorContext) return;
+        showDialogError('createRoomError', '');
+
+        const roomName = document.getElementById('newRoomName').value.trim();
+        if (!roomName || roomName.length > 120) {
+            showDialogError('createRoomError', 'Room name is required and must be at most 120 characters.');
+            return;
+        }
+        if ((activeFloorContext.rooms || []).some(r => r.name.toLowerCase() === roomName.toLowerCase())) {
+            showDialogError('createRoomError', `Room '${roomName}' already exists on ${activeFloorContext.name}.`);
+            return;
+        }
+
+        try {
+            await apiFetch(`/floors/${activeFloorContext.id}/rooms`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: roomName })
+            });
+            document.getElementById('createRoomDialog').close();
+            await openFloorModal(activeFloorContext.id, activeFloorContext.name, activeFloorContext.floorNumber);
+            await refreshFloorsTab();
+        } catch (err) {
+            showDialogError('createRoomError', err.message);
+        }
+    }
+
+    async function loadAllFloorsForBuilding() {
+        const firstPage = await apiFetch(`/floors?building=${encodeURIComponent(buildingParam)}&page=0&size=10`);
+        let all = firstPage.content || [];
+        for (let p = 1; p < (firstPage.totalPages || 0); p++) {
+            const nextPage = await apiFetch(`/floors?building=${encodeURIComponent(buildingParam)}&page=${p}&size=10`);
+            all = all.concat(nextPage.content || []);
+        }
+        currentFloors = all;
+        return all;
+    }
+
+    async function openEditFloorModal(floorId) {
+        const floor = currentFloors.find(f => f.id === floorId);
+        if (!floor) return;
+        showDialogError('editFloorError', '');
+        document.getElementById('editFloorId').value = floor.id;
+        document.getElementById('editFloorSubtitle').textContent = buildingParam;
+        document.getElementById('editFloorNumber').value = String(floor.floorNumber);
+        document.getElementById('editFloorName').value = floor.name;
+        document.getElementById('editFloorDialog').showModal();
+    }
+
+    async function submitEditFloor(event) {
+        event.preventDefault();
+        showDialogError('editFloorError', '');
+        const floorId = Number(document.getElementById('editFloorId').value);
+        const rawNumber = document.getElementById('editFloorNumber').value.trim();
+        const floorNumber = Number(rawNumber);
+        const floorName = document.getElementById('editFloorName').value.trim();
+
+        if (!rawNumber || !Number.isInteger(floorNumber)) {
+            showDialogError('editFloorError', 'Floor number must be a whole integer.');
+            return;
+        }
+        if (!floorName || floorName.length > 120) {
+            showDialogError('editFloorError', 'Floor name is required and must be at most 120 characters.');
+            return;
+        }
+
+        const allFloors = await loadAllFloorsForBuilding().catch(() => currentFloors);
+        if (allFloors.some(f => f.id !== floorId && f.name.toLowerCase() === floorName.toLowerCase())) {
+            showDialogError('editFloorError', `Floor '${floorName}' already exists in ${buildingParam}.`);
+            return;
+        }
+        if (allFloors.some(f => f.id !== floorId && Number(f.floorNumber) === floorNumber)) {
+            showDialogError('editFloorError', `Floor number ${floorNumber} already exists in ${buildingParam}.`);
+            return;
+        }
+
+        try {
+            const updated = await apiFetch(`/floors/${floorId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: floorName, floorNumber })
+            });
+            document.getElementById('editFloorDialog').close();
+            if (activeFloorContext && activeFloorContext.id === floorId && document.getElementById('floorAssetsDialog').open) {
+                await openFloorModal(updated.id, updated.name, updated.floorNumber);
+            }
+            showBanner('info', `Updated floor '${updated.name}'.`);
+            await refreshFloorsTab();
+        } catch (err) {
+            showDialogError('editFloorError', err.message);
+        }
+    }
+
+    function openEditRoomModal(roomId) {
+        if (!activeFloorContext) return;
+        const room = (activeFloorContext.rooms || []).find(r => r.id === roomId);
+        if (!room) return;
+        showDialogError('editRoomError', '');
+        document.getElementById('editRoomId').value = room.id;
+        document.getElementById('editRoomSubtitle').textContent = `${activeFloorContext.name} · ${buildingParam}`;
+        document.getElementById('editRoomName').value = room.name;
+        document.getElementById('editRoomDialog').showModal();
+    }
+
+    async function submitEditRoom(event) {
+        event.preventDefault();
+        if (!activeFloorContext) return;
+        showDialogError('editRoomError', '');
+        const roomId = Number(document.getElementById('editRoomId').value);
+        const roomName = document.getElementById('editRoomName').value.trim();
+
+        if (!roomName || roomName.length > 120) {
+            showDialogError('editRoomError', 'Room name is required and must be at most 120 characters.');
+            return;
+        }
+        if ((activeFloorContext.rooms || []).some(r => r.id !== roomId && r.name.toLowerCase() === roomName.toLowerCase())) {
+            showDialogError('editRoomError', `Room '${roomName}' already exists on ${activeFloorContext.name}.`);
+            return;
+        }
+
+        try {
+            await apiFetch(`/floors/${activeFloorContext.id}/rooms/${roomId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: roomName })
+            });
+            document.getElementById('editRoomDialog').close();
+            await openFloorModal(activeFloorContext.id, activeFloorContext.name, activeFloorContext.floorNumber);
+            await refreshFloorsTab();
+        } catch (err) {
+            showDialogError('editRoomError', err.message);
+        }
+    }
+
+    function openConfirmDeleteModal({ title, warningText, message, onConfirm }) {
+        pendingDeleteAction = onConfirm;
+        document.getElementById('confirmDeleteTitle').textContent = title;
+        showDialogError('confirmDeleteWarning', warningText || '');
+        document.getElementById('confirmDeleteMessage').textContent = message;
+        document.getElementById('confirmDeleteDialog').showModal();
+    }
+
+    function promptDeleteFloor(floorId) {
+        const floor = currentFloors.find(f => f.id === floorId);
+        if (!floor) return;
+        const hasAssets = floor.assetCount > 0;
+        const warningText = hasAssets
+            ? `Warning: '${floor.name}' has ${floor.assetCount} active asset(s) across ${floor.roomCount} room(s). Deleting it will permanently remove those rooms, assets, readings, alarms, and work orders.`
+            : '';
+        const message = hasAssets
+            ? `Are you sure you want to delete '${floor.name}' and all ${floor.assetCount} asset(s) inside it?`
+            : `Delete floor '${floor.name}' (${floor.roomCount} empty room(s))?`;
+
+        openConfirmDeleteModal({
+            title: `Delete ${floor.name}`,
+            warningText,
+            message,
+            onConfirm: async () => {
+                await apiFetch(`/floors/${floor.id}?force=${hasAssets ? 'true' : 'false'}`, { method: 'DELETE' });
+                if (activeFloorContext && activeFloorContext.id === floor.id && document.getElementById('floorAssetsDialog').open) {
+                    document.getElementById('floorAssetsDialog').close();
+                }
+                if (currentFloors.length === 1 && pageState.floors > 0) {
+                    pageState.floors -= 1;
+                }
+                showBanner('info', `Deleted floor '${floor.name}'.`);
+                await refreshFloorsTab();
+            }
+        });
+    }
+
+    function promptDeleteRoom(roomId) {
+        if (!activeFloorContext) return;
+        const room = (activeFloorContext.rooms || []).find(r => r.id === roomId);
+        if (!room) return;
+        const hasAssets = room.assetCount > 0;
+        const warningText = hasAssets
+            ? `Warning: '${room.name}' contains ${room.assetCount} asset(s). Deleting this room will permanently remove its assets, readings, alarms, and work orders.`
+            : '';
+        const message = hasAssets
+            ? `Are you sure you want to delete room '${room.name}' and all ${room.assetCount} asset(s) inside it?`
+            : `Delete empty room '${room.name}' from ${activeFloorContext.name}?`;
+
+        openConfirmDeleteModal({
+            title: `Delete ${room.name}`,
+            warningText,
+            message,
+            onConfirm: async () => {
+                await apiFetch(`/floors/${activeFloorContext.id}/rooms/${room.id}?force=${hasAssets ? 'true' : 'false'}`, { method: 'DELETE' });
+                await openFloorModal(activeFloorContext.id, activeFloorContext.name, activeFloorContext.floorNumber);
+                await refreshFloorsTab();
+            }
+        });
+    }
+
+    async function submitConfirmDelete() {
+        if (!pendingDeleteAction) return;
+        const action = pendingDeleteAction;
+        try {
+            await action();
+            pendingDeleteAction = null;
+            document.getElementById('confirmDeleteDialog').close();
+        } catch (err) {
+            showDialogError('confirmDeleteWarning', err.message);
         }
     }
 
@@ -1531,6 +2060,11 @@
                 && !document.getElementById('ruleCreateDialog')?.open
                 && !document.getElementById('ruleEditDialog')?.open
                 && !document.getElementById('floorAssetsDialog')?.open
+                && !document.getElementById('createFloorDialog')?.open
+                && !document.getElementById('createRoomDialog')?.open
+                && !document.getElementById('editFloorDialog')?.open
+                && !document.getElementById('editRoomDialog')?.open
+                && !document.getElementById('confirmDeleteDialog')?.open
                 && !document.getElementById('assetDetailDialog').open) {
             refreshCurrentTab();
         }

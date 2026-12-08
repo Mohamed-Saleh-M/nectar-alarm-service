@@ -461,6 +461,158 @@ class ApiIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void createsFloorWithRoomsAndAddsRoomValidatingSchemaConstraints() throws Exception {
+        String createdFloorJson = mockMvc.perform(post("/floors")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "building": "Marina Tower",
+                                  "name": "Floor 3",
+                                  "rooms": ["Conference Room", "Lounge"]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Floor 3"))
+                .andExpect(jsonPath("$.floorNumber").value(3))
+                .andExpect(jsonPath("$.roomCount").value(2))
+                .andExpect(jsonPath("$.assetCount").value(0))
+                .andReturn().getResponse().getContentAsString();
+        long floorId = objectMapper.readTree(createdFloorJson).get("id").asLong();
+
+        // Duplicate floor name or floor number in the same building returns 409 Conflict
+        mockMvc.perform(post("/floors")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"building":"Marina Tower","name":"floor 3","floorNumber":4}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/floors")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"building":"Marina Tower","name":"Floor 4","floorNumber":3}
+                                """))
+                .andExpect(status().isConflict());
+
+        // Add room directly inside the floor and reject duplicate room names
+        mockMvc.perform(post("/floors/" + floorId + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Electrical Closet"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Electrical Closet"))
+                .andExpect(jsonPath("$.assetCount").value(0));
+
+        mockMvc.perform(post("/floors/" + floorId + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"electrical closet"}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/floors/" + floorId + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)));
+
+        // Facility summary includes newly added empty floors and rooms
+        mockMvc.perform(get("/buildings").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].floorCount").value(3))
+                .andExpect(jsonPath("$[0].roomCount").value(7));
+    }
+
+    @Test
+    void renamesFloorAndRoomAndEnforcesCascadeConfirmationOnDelete() throws Exception {
+        // Trigger an alarm + work order on LEAK-201 (Floor 1 / Pantry) to verify FK cascade cleanup
+        mockMvc.perform(post("/ingest/water-leak")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("LEAK-201|2026-12-08T10:15:00Z|1|3.6V"))
+                .andExpect(status().isCreated());
+
+        String floorsJson = mockMvc.perform(get("/floors?building=Marina Tower")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long floor1Id = objectMapper.readTree(floorsJson).get("content").get(0).get("id").asLong();
+        long floor2Id = objectMapper.readTree(floorsJson).get("content").get(1).get("id").asLong();
+
+        // Rename Floor 1 -> Level 1 (reject duplicate Floor 2 name -> 409)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/floors/" + floor1Id)
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Floor 2","floorNumber":1}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/floors/" + floor1Id)
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Level 1","floorNumber":10}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Level 1"))
+                .andExpect(jsonPath("$.floorNumber").value(10));
+
+        // Rename Pantry -> Kitchenette on Floor 1
+        String roomsJson = mockMvc.perform(get("/floors/" + floor1Id + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long pantryId = -1;
+        for (var node : objectMapper.readTree(roomsJson)) {
+            if ("Pantry".equals(node.get("name").asText())) {
+                pantryId = node.get("id").asLong();
+            }
+        }
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/floors/" + floor1Id + "/rooms/" + pantryId)
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Kitchenette"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Kitchenette"));
+
+        // Deleting room or floor containing assets requires force=true (returns 409 otherwise)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/floors/" + floor1Id + "/rooms/" + pantryId)
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/floors/" + floor1Id + "/rooms/" + pantryId + "?force=true")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/floors/" + floor2Id)
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/floors/" + floor2Id + "?force=true")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/buildings").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].floorCount").value(1))
+                .andExpect(jsonPath("$[0].roomCount").value(1))
+                .andExpect(jsonPath("$[0].assetCount").value(1));
+    }
+
     private void ingestTemp(String deviceId, long epochSeconds, double temp) throws Exception {
         String payload = String.format(
                 "{\"devId\":\"%s\",\"ts\":%d,\"t\":%.1f,\"bat\":85}",

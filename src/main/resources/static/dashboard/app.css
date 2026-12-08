@@ -254,6 +254,21 @@ a.secondary {
     color: var(--text-on-accent);
 }
 
+.icon-btn-danger:hover {
+    background: var(--critical-bg);
+    color: var(--critical-text);
+    border-color: var(--critical-border);
+}
+
+button.btn-danger {
+    background: var(--critical-border);
+    border-color: var(--critical-border);
+    color: var(--text-on-accent);
+}
+button.btn-danger:hover {
+    opacity: 0.9;
+}
+
 .icon-btn svg {
     width: 18px;
     height: 18px;
@@ -793,6 +808,12 @@ th.sortable[data-sort-dir="desc"] .sort-indicator-icon {
     gap: 12px;
     text-align: left;
     color: var(--text);
+    cursor: pointer;
+}
+.room-accordion-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
 }
 .room-accordion-header:hover {
     background: var(--surface-hover);
@@ -977,6 +998,53 @@ dialog::backdrop { background: var(--backdrop); }
 }
 .table-scroll-box-compact tr.empty-table-row td {
     height: 120px;
+}
+
+.empty-state-box {
+    height: 440px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+    padding: 24px;
+    color: var(--text-muted);
+}
+
+.room-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.room-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+}
+
+.room-chip button {
+    background: transparent;
+    border: none;
+    padding: 0 2px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1;
+}
+
+.room-chip button:hover {
+    color: var(--critical-text);
 }
 
 /* Ghost Sub-Navbar */
