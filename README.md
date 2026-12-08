@@ -179,6 +179,6 @@ Assuming ~1,000 buildings Ã— ~500 devices/building = **500,000 devices** (~10kâ€
 ## What We Would Improve With More Time
 
 - **Testcontainers PostgreSQL suite** alongside H2 tests so Flyway migrations (`V1`/`V2`), partial unique indexes, and PostgreSQL-specific queries execute in CI against real PostgreSQL 18.
-- **Role-Based Access Control (RBAC) & Rule Audit Trail**: Replace the single shared `API_KEY` with per-user OAuth2/JWT roles (`ADMIN`, `OPERATOR`, `TECHNICIAN`), add an audit history log for `POST /rules` and `PATCH /rules/{id}`, and expose CRUD endpoints for onboarding buildings and technicians.
+- **Role-Based Access Control (RBAC) & Rule Audit Trail**: Replace the single shared `API_KEY` with per-user OAuth2/JWT roles (`ADMIN`, `OPERATOR`, `TECHNICIAN`), add an audit history log for `POST /rules` and `PATCH /rules/{id}`, and expose CRUD endpoints for managing technicians.
 - **MQTT Security & Dead-Letter Queue (DLQ)**: TLS + username/password or client certs on Mosquitto and routing rejected payloads to a DLQ topic for inspection.
 - **Rate Limiting & Idempotency Keys** on `/ingest/{deviceType}` to protect against noisy or retrying gateways.

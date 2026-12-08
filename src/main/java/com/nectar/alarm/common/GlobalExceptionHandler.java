@@ -3,6 +3,7 @@ package com.nectar.alarm.common;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -50,6 +51,14 @@ public class GlobalExceptionHandler {
             InvalidStateTransitionException ex,
             HttpServletRequest request) {
         return buildResponse(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrity(
+            DataIntegrityViolationException ex,
+            HttpServletRequest request) {
+        log.warn("Constraint violation processing {} {}", request.getMethod(), request.getRequestURI());
+        return buildResponse(HttpStatus.CONFLICT, "Resource conflict or database constraint violation", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -1675,7 +1675,7 @@
 
         const tbody = document.getElementById('floorsTableBody');
         tbody.innerHTML = currentFloors.length
-            ? currentFloors.map(f => `<tr class="clickable-row" onclick="openFloorModal(${f.id}, '${escapeHtml(f.name)}', ${escapeHtml(f.floorNumber)})" title="Click to inspect rooms and assets on ${escapeHtml(f.name)}">
+            ? currentFloors.map(f => `<tr class="clickable-row" onclick="openFloorModal(${f.id})" title="Click to inspect rooms and assets on ${escapeHtml(f.name)}">
                 <td data-sort-value="${escapeHtml(f.floorNumber)}">${escapeHtml(f.floorNumber)}</td>
                 <td><strong>${escapeHtml(f.name)}</strong></td>
                 <td>${escapeHtml(f.building)}</td>
@@ -1824,11 +1824,14 @@
         if (label) label.textContent = next ? 'Collapse' : 'Expand';
     }
 
-    async function openFloorModal(floorId, floorName, floorNumber) {
+    async function openFloorModal(floorId, floorName = null, floorNumber = null) {
         try {
+            const matched = currentFloors.find(f => f.id === floorId);
+            const resolvedName = floorName ?? matched?.name ?? activeFloorContext?.name ?? '';
+            const resolvedNumber = floorNumber ?? matched?.floorNumber ?? activeFloorContext?.floorNumber ?? '';
             const params = new URLSearchParams({
                 building: buildingParam,
-                floor: floorName,
+                floor: resolvedName,
                 page: '0',
                 size: String(PAGE_SIZE)
             });
@@ -1837,9 +1840,9 @@
                 apiFetch('/assets?' + params.toString())
             ]);
             const floorAssets = pageResp.content || [];
-            activeFloorContext = { id: floorId, name: floorName, floorNumber, rooms };
+            activeFloorContext = { id: floorId, name: resolvedName, floorNumber: resolvedNumber, rooms };
 
-            document.getElementById('floorModalTitle').textContent = `${floorName} (Level ${floorNumber})`;
+            document.getElementById('floorModalTitle').textContent = `${resolvedName} (Level ${resolvedNumber})`;
             document.getElementById('floorModalSubtitle').textContent =
                 `${buildingParam} · ${rooms.length} room(s) · ${pageResp.totalElements} asset(s) — expand a room to inspect telemetry`;
 
