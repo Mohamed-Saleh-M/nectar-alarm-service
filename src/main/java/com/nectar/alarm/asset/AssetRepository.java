@@ -19,7 +19,7 @@ public interface AssetRepository extends JpaRepository<Asset, String> {
     @Query("""
             SELECT a FROM Asset a
             WHERE (:building IS NULL OR LOWER(a.room.floor.building.name) = LOWER(:building))
-            ORDER BY a.id ASC
+            ORDER BY a.room.floor.floorNumber ASC, a.room.name ASC, a.id ASC
             """)
     Page<Asset> findByBuildingPaged(@Param("building") String building, Pageable pageable);
 

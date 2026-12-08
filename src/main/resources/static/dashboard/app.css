@@ -425,13 +425,76 @@ th { color: var(--text-muted); font-weight: 600; font-size: 0.78rem; text-transf
 .asset-card {
     background: var(--surface-2);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px 14px;
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
-.asset-title { font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-.asset-loc { font-size: 0.8rem; color: var(--text-muted); margin: 4px 0 8px; }
-.reading-row { display: flex; justify-content: space-between; font-size: 0.83rem; padding: 3px 0; border-top: 1px dashed var(--border); }
+.asset-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-text);
+    box-shadow: var(--shadow-card);
+}
+.asset-title { font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.asset-loc { font-size: 0.8rem; color: var(--text-muted); margin: 4px 0 10px; }
+.reading-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.83rem; padding: 6px 0; border-top: 1px dashed var(--border); }
 .actions-cell { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.asset-icon-pill {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.asset-icon-pill svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+tr.clickable-row {
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+}
+tr.clickable-row:hover {
+    background: var(--surface-hover);
+}
+
+.reading-modal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+.reading-tile {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.reading-tile-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.reading-tile-time {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
 
 dialog {
     background: var(--surface);

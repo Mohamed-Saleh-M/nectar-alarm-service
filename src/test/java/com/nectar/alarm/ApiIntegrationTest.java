@@ -126,7 +126,7 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.content", hasSize(5)))
                 .andExpect(jsonPath("$.size").value(10))
                 .andExpect(jsonPath("$.totalElements").value(5))
-                .andExpect(jsonPath("$.content[0].location").value("Marina Tower / Floor 2 / Office 201"));
+                .andExpect(jsonPath("$.content[0].location").value("Marina Tower / Floor 1 / Meeting Room A"));
 
         mockMvc.perform(get("/assets?page=0&size=2").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())

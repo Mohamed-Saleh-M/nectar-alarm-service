@@ -180,7 +180,7 @@
                 <table>
                     <thead>
                     <tr>
-                        <th>Asset ID</th><th>Name</th><th>Asset Type</th><th>Device Type</th>
+                        <th>Type</th><th>Asset ID</th><th>Name</th>
                         <th>Floor</th><th>Room</th><th>Installed (UAE)</th>
                     </tr>
                     </thead>
@@ -329,6 +329,21 @@
     <div id="historyContent"></div>
 </dialog>
 
+<!-- Pop-up: Asset Live Telemetry -->
+<dialog id="assetDetailDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+            <span id="assetModalIcon"></span>
+            <div>
+                <h3 id="assetModalTitle" style="margin:0;">Asset Telemetry</h3>
+                <div id="assetModalSubtitle" class="subtitle"></div>
+            </div>
+        </div>
+        <button class="secondary" type="button" onclick="document.getElementById('assetDetailDialog').close()">Close</button>
+    </div>
+    <div id="assetModalContent"></div>
+</dialog>
+
 <script src="/dashboard/api.js"></script>
 <script>
     applyTheme(getTheme());
@@ -344,6 +359,7 @@
     let autoRefreshEnabled = true;
     let technicians = [];
     let currentRules = [];
+    const assetsById = new Map();
     const pageState = { alarms: 0, workOrders: 0, assets: 0, floors: 0 };
 
     function switchTab(tab) {
@@ -485,15 +501,22 @@
                 <button class="secondary" type="button" onclick="switchTab('workOrders')">Show more &rarr;</button>`;
         }
 
-        // Assets & Latest Readings cards
+        // Assets & Latest Readings cards (ordered by floor from API, building omitted)
         const cards = await Promise.all(assetsPage.content.map(async asset => {
+            assetsById.set(asset.id, asset);
             const latest = await apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
             const readingsHtml = latest.length
-                ? latest.map(r => `<div class="reading-row" title="UAE: ${escapeHtml(formatUaeTime(r.timestamp))} | UTC: ${escapeHtml(r.timestamp)}"><span>${escapeHtml(r.metric)}</span><span><strong>${escapeHtml(r.value)}</strong> ${escapeHtml(r.unit || '')}</span></div>`).join('')
+                ? latest.map(r => `<div class="reading-row" title="UAE: ${escapeHtml(formatUaeTime(r.timestamp))} | UTC: ${escapeHtml(r.timestamp)}">
+                        <span>${escapeHtml(formatMetricLabel(r.metric))}</span>
+                        ${formatReadingBadge(r)}
+                    </div>`).join('')
                 : `<div class="reading-row" style="color:var(--text-muted)"><span>No readings yet</span></div>`;
-            return `<div class="asset-card">
-                <div class="asset-title"><span>${escapeHtml(asset.id)}</span><span class="badge p-LOW">${escapeHtml(asset.deviceType)}</span></div>
-                <div class="asset-loc">${escapeHtml(asset.location)}</div>
+            return `<div class="asset-card" onclick="openAssetModal('${escapeHtml(asset.id)}')">
+                <div class="asset-title">
+                    <span>${escapeHtml(asset.id)}</span>
+                    ${renderAssetIcon(asset.assetType)}
+                </div>
+                <div class="asset-loc">${escapeHtml(asset.floor)} &middot; ${escapeHtml(asset.room)}</div>
                 ${readingsHtml}
             </div>`;
         }));
@@ -564,17 +587,17 @@
         });
         const pageResp = await apiFetch('/assets?' + params.toString());
         const tbody = document.getElementById('assetsTableBody');
+        pageResp.content.forEach(a => assetsById.set(a.id, a));
         tbody.innerHTML = pageResp.content.length
-            ? pageResp.content.map(a => `<tr>
+            ? pageResp.content.map(a => `<tr class="clickable-row" onclick="openAssetModal('${escapeHtml(a.id)}')" title="Click to inspect live telemetry">
+                <td>${renderAssetIcon(a.assetType)}</td>
                 <td><strong>${escapeHtml(a.id)}</strong></td>
                 <td>${escapeHtml(a.name)}</td>
-                <td><span class="badge p-LOW">${escapeHtml(a.assetType)}</span></td>
-                <td><code>${escapeHtml(a.deviceType)}</code></td>
                 <td>${escapeHtml(a.floor)}</td>
                 <td>${escapeHtml(a.room)}</td>
                 <td>${formatUaeCell(a.installedAt)}</td>
             </tr>`).join('')
-            : '<tr><td colspan="7" style="color:var(--text-muted);">No assets registered.</td></tr>';
+            : '<tr><td colspan="6" style="color:var(--text-muted);">No assets registered.</td></tr>';
         renderPagination('assetsPagination', pageResp, 'goAssetsPage');
     }
 
@@ -779,6 +802,34 @@
         }
     }
 
+    async function openAssetModal(assetId) {
+        try {
+            const asset = assetsById.get(assetId);
+            const latest = await apiFetch(`/assets/${encodeURIComponent(assetId)}/latest`);
+            document.getElementById('assetModalIcon').innerHTML = asset ? renderAssetIcon(asset.assetType) : '';
+            document.getElementById('assetModalTitle').textContent = asset ? `${asset.id} — ${asset.name}` : assetId;
+            document.getElementById('assetModalSubtitle').textContent = asset
+                ? `${asset.floor} · ${asset.room}`
+                : '';
+
+            const contentEl = document.getElementById('assetModalContent');
+            if (!latest.length) {
+                contentEl.innerHTML = '<p style="color:var(--text-muted);margin:14px 0 4px;">No telemetry readings ingested for this asset yet.</p>';
+            } else {
+                const tiles = latest.map(r => `
+                    <div class="reading-tile">
+                        <span class="reading-tile-label">${escapeHtml(formatMetricLabel(r.metric))}</span>
+                        <div>${formatReadingBadge(r)}</div>
+                        <span class="reading-tile-time">${formatUaeCell(r.timestamp)}</span>
+                    </div>`).join('');
+                contentEl.innerHTML = `<div class="reading-modal-grid">${tiles}</div>`;
+            }
+            document.getElementById('assetDetailDialog').showModal();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
     async function runPmCheck() {
         try {
             const created = await apiFetch('/work-orders/preventive-maintenance/run', { method: 'POST' });
@@ -790,7 +841,9 @@
     }
 
     setInterval(() => {
-        if (autoRefreshEnabled && !document.getElementById('alarmRulesDialog').open) {
+        if (autoRefreshEnabled
+                && !document.getElementById('alarmRulesDialog').open
+                && !document.getElementById('assetDetailDialog').open) {
             refreshCurrentTab();
         }
     }, 5000);
