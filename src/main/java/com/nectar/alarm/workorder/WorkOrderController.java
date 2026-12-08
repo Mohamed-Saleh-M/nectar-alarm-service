@@ -36,9 +36,10 @@ public class WorkOrderController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String building,
+            @RequestParam(defaultValue = "false") boolean excludeClosed,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return workOrderService.listWorkOrders(status, priority, building, page, size);
+        return workOrderService.listWorkOrders(status, priority, building, excludeClosed, page, size);
     }
 
     @Operation(summary = "Get a single work order with its full chronological history")

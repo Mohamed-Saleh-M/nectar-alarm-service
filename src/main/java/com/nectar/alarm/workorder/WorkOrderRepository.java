@@ -1,17 +1,16 @@
 package com.nectar.alarm.workorder;
 
-import com.nectar.alarm.rules.AlarmPriority;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
 import java.util.Optional;
 
-public interface WorkOrderRepository extends JpaRepository<WorkOrder, Long> {
+public interface WorkOrderRepository extends JpaRepository<WorkOrder, Long>, JpaSpecificationExecutor<WorkOrder> {
 
     Optional<WorkOrder> findByAlarmId(Long alarmId);
 
@@ -25,17 +24,7 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, Long> {
     @EntityGraph(attributePaths = {"asset", "technician", "alarm"})
     List<WorkOrder> findAllByOrderByCreatedAtDescIdDesc();
 
+    @Override
     @EntityGraph(attributePaths = {"asset", "technician", "alarm"})
-    @Query("""
-            SELECT w FROM WorkOrder w
-            WHERE (:status IS NULL OR w.status = :status)
-              AND (:priority IS NULL OR w.priority = :priority)
-              AND (:building IS NULL OR LOWER(w.asset.room.floor.building.name) = LOWER(:building))
-            ORDER BY w.createdAt DESC, w.id DESC
-            """)
-    Page<WorkOrder> findFiltered(
-            @Param("status") WorkOrderStatus status,
-            @Param("priority") AlarmPriority priority,
-            @Param("building") String building,
-            Pageable pageable);
+    Page<WorkOrder> findAll(Specification<WorkOrder> spec, Pageable pageable);
 }

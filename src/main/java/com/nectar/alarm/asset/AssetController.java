@@ -26,13 +26,14 @@ public class AssetController {
         this.assetService = assetService;
     }
 
-    @Operation(summary = "List registered assets (paginated, max 10 per page) with Building / Floor / Room location")
+    @Operation(summary = "List registered assets (paginated, max 10 per page) with optional building and floor filters")
     @GetMapping
     public PagedResponse<AssetSummary> listAssets(
             @RequestParam(required = false) String building,
+            @RequestParam(required = false) String floor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return assetService.listAssets(building, page, size);
+        return assetService.listAssets(building, floor, page, size);
     }
 
     @Operation(summary = "Query UTC readings for an asset within an optional ISO-8601 time range")

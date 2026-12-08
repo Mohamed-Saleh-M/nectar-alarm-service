@@ -134,6 +134,22 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(5))
                 .andExpect(jsonPath("$.totalPages").value(3));
 
+        mockMvc.perform(get("/assets?building=Marina Tower&floor=Floor 1").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/assets?building=Marina Tower").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(5));
+
+        mockMvc.perform(get("/alarms").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/work-orders").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
         mockMvc.perform(get("/floors?building=Marina Tower").header(API_KEY_HEADER, VALID_API_KEY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
@@ -160,6 +176,7 @@ class ApiIntegrationTest {
         mockMvc.perform(get("/dashboard/login.html")).andExpect(status().isOk());
         mockMvc.perform(get("/dashboard/facilities.html")).andExpect(status().isOk());
         mockMvc.perform(get("/dashboard/facility.html")).andExpect(status().isOk());
+        mockMvc.perform(get("/dashboard/simulator.html")).andExpect(status().isOk());
     }
 
     @Test
@@ -291,6 +308,15 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.closingNotes").value("Replaced FCU fuse"));
 
+        // Overview excludes CLOSED work orders while unfiltered list keeps all
+        mockMvc.perform(get("/work-orders?excludeClosed=true").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/work-orders").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
         // Closed work order cannot transition again
         mockMvc.perform(post("/work-orders/" + woId + "/start")
                         .header(API_KEY_HEADER, VALID_API_KEY))
@@ -380,6 +406,11 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.threshold").value(15.0))
                 .andExpect(jsonPath("$.enabled").value(false));
+
+        mockMvc.perform(get("/rules?page=0&size=2").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.totalElements").value(6));
     }
 
     @Test

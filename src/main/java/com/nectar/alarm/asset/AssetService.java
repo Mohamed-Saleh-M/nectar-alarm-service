@@ -3,12 +3,16 @@ package com.nectar.alarm.asset;
 import com.nectar.alarm.common.InvalidPayloadException;
 import com.nectar.alarm.common.PagedResponse;
 import com.nectar.alarm.common.ResourceNotFoundException;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Read-side queries for building assets and their normalised UTC telemetry readings.
@@ -30,10 +34,33 @@ public class AssetService {
         this.clock = clock;
     }
 
-    public PagedResponse<AssetSummary> listAssets(String buildingName, int page, int size) {
+    public PagedResponse<AssetSummary> listAssets(String buildingName, String floorName, int page, int size) {
         String normalizedBuilding = normalizeFilter(buildingName);
+        String normalizedFloor = normalizeFilter(floorName);
+
+        // Build criteria dynamically so PostgreSQL never receives untyped null parameters in LOWER().
+        Specification<Asset> spec = (root, query, cb) -> {
+            var roomJoin = root.join("room");
+            var floorJoin = roomJoin.join("floor");
+            var buildingJoin = floorJoin.join("building");
+            List<Predicate> predicates = new ArrayList<>();
+            if (normalizedBuilding != null) {
+                predicates.add(cb.equal(cb.lower(buildingJoin.get("name")), normalizedBuilding.toLowerCase(Locale.ROOT)));
+            }
+            if (normalizedFloor != null) {
+                predicates.add(cb.equal(cb.lower(floorJoin.get("name")), normalizedFloor.toLowerCase(Locale.ROOT)));
+            }
+            if (Long.class != query.getResultType() && long.class != query.getResultType()) {
+                query.orderBy(
+                        cb.asc(floorJoin.get("floorNumber")),
+                        cb.asc(roomJoin.get("name")),
+                        cb.asc(root.get("id")));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
         return PagedResponse.from(
-                assetRepository.findByBuildingPaged(normalizedBuilding, PagedResponse.toPageable(page, size)),
+                assetRepository.findAll(spec, PagedResponse.toPageable(page, size)),
                 AssetSummary::from);
     }
 

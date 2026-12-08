@@ -122,7 +122,7 @@ flowchart LR
    - Static UI/docs routes (`/dashboard/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/actuator/health`) are served without a key while every backend API call they issue enforces `X-API-Key`.
    - Zero passwords or keys are committed; `.env` is gitignored and `docker-compose.yml` requires variables from `.env` or the shell environment.
 7. **API Pagination & Dashboard Display Time**:
-   - Collection endpoints (`GET /assets`, `GET /alarms`, `GET /work-orders`, `GET /floors`) return a uniform `PagedResponse<T>` envelope (`content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`) capped at `10` items per page alongside `GET /buildings`, `GET /rules`, and `GET /technicians`.
+   - Collection endpoints (`GET /assets`, `GET /alarms`, `GET /work-orders`, `GET /floors`, `GET /rules`) return a uniform `PagedResponse<T>` envelope (`content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`) capped at `10` items per page alongside `GET /buildings` and `GET /technicians`.
    - All stored timestamps and REST JSON payloads remain strict UTC; the web dashboard formats displayed timestamps in UAE Time (`Asia/Dubai`, `UTC+4`) with raw UTC shown on hover.
 
 ---

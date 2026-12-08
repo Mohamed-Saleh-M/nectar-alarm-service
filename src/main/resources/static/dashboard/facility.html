@@ -8,7 +8,12 @@
 </head>
 <body class="app-body">
 <header class="topbar">
-    <div class="brand">Nectar CMMS</div>
+    <div class="brand-group">
+        <div class="brand">Nectar CMMS</div>
+        <span id="navStatusDot" class="nav-status-pill is-ok" title="Connected — all systems operational" aria-label="System status: operational">
+            <span class="status-dot"></span>
+        </span>
+    </div>
     <div class="controls">
         <a id="simNavLink" class="icon-btn" href="/dashboard/simulator.html" title="Telemetry Simulator" aria-label="Telemetry Simulator">
             <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
@@ -49,8 +54,8 @@
         <button class="ghost-tab" role="tab" data-tab="overview" aria-selected="true" onclick="switchTab('overview')">Overview</button>
         <button class="ghost-tab" role="tab" data-tab="alarms" aria-selected="false" onclick="switchTab('alarms')">Alarms</button>
         <button class="ghost-tab" role="tab" data-tab="workOrders" aria-selected="false" onclick="switchTab('workOrders')">Work Orders</button>
-        <button class="ghost-tab" role="tab" data-tab="assets" aria-selected="false" onclick="switchTab('assets')">Assets</button>
         <button class="ghost-tab" role="tab" data-tab="floors" aria-selected="false" onclick="switchTab('floors')">Floors</button>
+        <button class="ghost-tab" role="tab" data-tab="assets" aria-selected="false" onclick="switchTab('assets')">Assets</button>
     </nav>
 
     <!-- TAB 1: OVERVIEW -->
@@ -59,20 +64,47 @@
             <div class="kpi"><div class="kpi-label">Registered Assets</div><div class="kpi-value" id="kpiAssets">-</div></div>
             <div class="kpi"><div class="kpi-label">Active Alarms</div><div class="kpi-value" id="kpiAlarms">-</div></div>
             <div class="kpi"><div class="kpi-label">Open / Active Work Orders</div><div class="kpi-value" id="kpiOpenWo">-</div></div>
-            <div class="kpi"><div class="kpi-label">Closed Work Orders</div><div class="kpi-value" id="kpiClosedWo">-</div></div>
         </div>
 
         <section class="section">
+            <div class="section-header">
+                <div class="section-title-group">
+                    <h2>Assets & Latest Readings</h2>
+                    <span class="collapsed-pill" id="overviewAssetsCount">-</span>
+                </div>
+                <div class="controls">
+                    <button id="assetsPrevBtn" class="icon-btn" type="button" onclick="scrollAssetsCarousel(-1)"
+                            title="Previous assets" aria-label="Previous assets">
+                        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <button id="assetsNextBtn" class="icon-btn" type="button" onclick="scrollAssetsCarousel(1)"
+                            title="Next assets" aria-label="Next assets">
+                        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="assets-carousel-track" id="assetsGrid" onscroll="updateCarouselButtons()"></div>
+        </section>
+
+        <section class="section">
             <div class="section-header" id="overviewAlarmsHeader">
-                <h2>Alarms</h2>
+                <div class="section-title-group">
+                    <h2>Alarms</h2>
+                    <span class="collapsed-pill" id="overviewAlarmsCount">No active alarms</span>
+                </div>
                 <div class="controls" id="overviewAlarmsControls"></div>
             </div>
             <div id="overviewAlarmsBodyWrap" style="display:none;overflow-x:auto;">
                 <table>
                     <thead>
                     <tr>
-                        <th>ID</th><th>Priority</th><th>Rule</th><th>Asset & Location</th>
-                        <th>Message</th><th>Reading Time (UAE)</th><th>Status</th>
+                        <th data-sort="num">ID</th>
+                        <th class="col-center" data-sort="priority">Priority</th>
+                        <th data-sort="text">Rule</th>
+                        <th data-sort="text">Asset & Location</th>
+                        <th data-sort="text">Message</th>
+                        <th class="col-center" data-sort="num">Reading Time (GST)</th>
+                        <th class="col-center" data-sort="text">Status</th>
                     </tr>
                     </thead>
                     <tbody id="overviewAlarmsBody"></tbody>
@@ -82,27 +114,29 @@
 
         <section class="section">
             <div class="section-header" id="overviewWoHeader">
-                <h2>Work Orders</h2>
+                <div class="section-title-group">
+                    <h2>Work Orders</h2>
+                    <span class="collapsed-pill" id="overviewWoCount">No active work orders</span>
+                </div>
                 <div class="controls" id="overviewWoControls"></div>
             </div>
             <div id="overviewWoBodyWrap" style="display:none;overflow-x:auto;">
                 <table>
                     <thead>
                     <tr>
-                        <th>ID</th><th>Type</th><th>Priority</th><th>Title & Location</th>
-                        <th>Status</th><th>Technician</th><th>Created (UAE)</th><th>Actions</th>
+                        <th data-sort="num">ID</th>
+                        <th data-sort="text">Type</th>
+                        <th class="col-center" data-sort="priority">Priority</th>
+                        <th data-sort="text">Title & Location</th>
+                        <th class="col-center" data-sort="text">Status</th>
+                        <th data-sort="text">Technician</th>
+                        <th class="col-center" data-sort="num">Created (GST)</th>
+                        <th class="col-center">Actions</th>
                     </tr>
                     </thead>
                     <tbody id="overviewWoBody"></tbody>
                 </table>
             </div>
-        </section>
-
-        <section class="section">
-            <div class="section-header">
-                <h2>Assets & Latest Readings</h2>
-            </div>
-            <div class="assets-grid" id="assetsGrid"></div>
         </section>
     </section>
 
@@ -113,23 +147,31 @@
                 <h2>Alarms</h2>
                 <div class="controls">
                     <select id="alarmStatusFilter" onchange="onAlarmFilterChange()">
-                        <option value="ACTIVE" selected>Active Only</option>
-                        <option value="">All Statuses</option>
+                        <option value="" selected>All Statuses</option>
+                        <option value="ACTIVE">Active Only</option>
                         <option value="CLEARED">Cleared Only</option>
                     </select>
                     <button class="secondary" type="button" onclick="openAlarmRulesModal()">Alarm Rules</button>
                 </div>
             </div>
-            <div style="overflow-x:auto;">
-                <table>
-                    <thead>
-                    <tr>
-                        <th>ID</th><th>Priority</th><th>Rule</th><th>Asset & Location</th>
-                        <th>Message</th><th>Reading Time (UAE)</th><th>Status</th>
-                    </tr>
-                    </thead>
-                    <tbody id="alarmsPageBody"></tbody>
-                </table>
+            <div class="table-scroll-wrap">
+                <div class="table-scroll-box">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th data-sort="num">ID</th>
+                            <th class="col-center" data-sort="priority">Priority</th>
+                            <th data-sort="text">Rule</th>
+                            <th data-sort="text">Asset & Location</th>
+                            <th data-sort="text">Message</th>
+                            <th class="col-center" data-sort="num">Reading Time (GST)</th>
+                            <th class="col-center" data-sort="text">Status</th>
+                        </tr>
+                        </thead>
+                        <tbody id="alarmsPageBody"></tbody>
+                    </table>
+                    <div class="scroll-indicator">&darr; Scroll to view more</div>
+                </div>
             </div>
             <div id="alarmsPagination" class="pagination-bar"></div>
         </section>
@@ -158,59 +200,82 @@
                     <button class="secondary" type="button" onclick="runPmCheck()" title="Run 90-day preventive maintenance check for FCU units">Run 90d PM</button>
                 </div>
             </div>
-            <div style="overflow-x:auto;">
-                <table>
-                    <thead>
-                    <tr>
-                        <th>ID</th><th>Type</th><th>Priority</th><th>Title & Location</th>
-                        <th>Status</th><th>Technician</th><th>Created (UAE)</th><th>Actions</th>
-                    </tr>
-                    </thead>
-                    <tbody id="woPageBody"></tbody>
-                </table>
+            <div class="table-scroll-wrap">
+                <div class="table-scroll-box">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th data-sort="num">ID</th>
+                            <th data-sort="text">Type</th>
+                            <th class="col-center" data-sort="priority">Priority</th>
+                            <th data-sort="text">Title & Location</th>
+                            <th class="col-center" data-sort="text">Status</th>
+                            <th data-sort="text">Technician</th>
+                            <th class="col-center" data-sort="num">Created (GST)</th>
+                            <th class="col-center">Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody id="woPageBody"></tbody>
+                    </table>
+                    <div class="scroll-indicator">&darr; Scroll to view more</div>
+                </div>
             </div>
             <div id="woPagination" class="pagination-bar"></div>
         </section>
     </section>
 
-    <!-- TAB 4: ASSETS -->
-    <section id="tab-assets" class="tab-panel">
-        <section class="section">
-            <div class="section-header">
-                <h2>Assets</h2>
-            </div>
-            <div style="overflow-x:auto;">
-                <table>
-                    <thead>
-                    <tr>
-                        <th>Type</th><th>Asset ID</th><th>Name</th>
-                        <th>Floor</th><th>Room</th><th>Installed (UAE)</th>
-                    </tr>
-                    </thead>
-                    <tbody id="assetsTableBody"></tbody>
-                </table>
-            </div>
-            <div id="assetsPagination" class="pagination-bar"></div>
-        </section>
-    </section>
-
-    <!-- TAB 5: FLOORS -->
+    <!-- TAB 4: FLOORS -->
     <section id="tab-floors" class="tab-panel">
         <section class="section">
             <div class="section-header">
                 <h2>Floors</h2>
             </div>
-            <div style="overflow-x:auto;">
-                <table>
-                    <thead>
-                    <tr>
-                        <th>Floor #</th><th>Floor Name</th><th>Building</th><th>Rooms</th><th>Assets</th>
-                    </tr>
-                    </thead>
-                    <tbody id="floorsTableBody"></tbody>
-                </table>
+            <div class="table-scroll-wrap">
+                <div class="table-scroll-box">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th data-sort="num">Floor #</th>
+                            <th data-sort="text">Floor Name</th>
+                            <th data-sort="text">Building</th>
+                            <th class="col-center" data-sort="num">Rooms</th>
+                            <th class="col-center" data-sort="num">Assets</th>
+                        </tr>
+                        </thead>
+                        <tbody id="floorsTableBody"></tbody>
+                    </table>
+                    <div class="scroll-indicator">&darr; Scroll to view more</div>
+                </div>
             </div>
             <div id="floorsPagination" class="pagination-bar"></div>
+        </section>
+    </section>
+
+    <!-- TAB 5: ASSETS -->
+    <section id="tab-assets" class="tab-panel">
+        <section class="section">
+            <div class="section-header">
+                <h2>Assets</h2>
+            </div>
+            <div class="table-scroll-wrap">
+                <div class="table-scroll-box">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th data-sort="text">Type</th>
+                            <th data-sort="text">Asset ID</th>
+                            <th data-sort="text">Name</th>
+                            <th data-sort="text">Floor</th>
+                            <th data-sort="text">Room</th>
+                            <th class="col-center" data-sort="num">Installed (GST)</th>
+                        </tr>
+                        </thead>
+                        <tbody id="assetsTableBody"></tbody>
+                    </table>
+                    <div class="scroll-indicator">&darr; Scroll to view more</div>
+                </div>
+            </div>
+            <div id="assetsPagination" class="pagination-bar"></div>
         </section>
     </section>
 </main>
@@ -221,11 +286,58 @@
 <dialog id="alarmRulesDialog" class="dialog-wide">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <h3 style="margin:0;">Alarm Rules (Data-Driven Configuration)</h3>
-        <button class="secondary" type="button" onclick="document.getElementById('alarmRulesDialog').close()">Close</button>
+        <div class="controls">
+            <button class="icon-btn icon-btn-primary" type="button" onclick="openCreateRuleModal()" title="Add new alarm rule" aria-label="Add new alarm rule">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="icon-btn" type="button" onclick="document.getElementById('alarmRulesDialog').close()" title="Close" aria-label="Close">
+                <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
     </div>
-    <form id="newRuleForm" class="rule-form" onsubmit="createRule(event)">
+    <div class="table-scroll-wrap">
+        <div class="table-scroll-box table-scroll-box-compact">
+            <table>
+                <thead>
+                <tr>
+                    <th data-sort="num">ID</th>
+                    <th data-sort="text">Name & Description</th>
+                    <th data-sort="text">Metric</th>
+                    <th data-sort="text">Asset Scope</th>
+                    <th data-sort="text">Condition</th>
+                    <th data-sort="num">Duration</th>
+                    <th class="col-center" data-sort="priority">Priority</th>
+                    <th class="col-center" data-sort="text">Status</th>
+                    <th class="col-center">Actions</th>
+                </tr>
+                </thead>
+                <tbody id="rulesBody"></tbody>
+            </table>
+            <div class="scroll-indicator">&darr; Scroll to view more</div>
+        </div>
+    </div>
+    <div id="rulesPagination" class="pagination-bar"></div>
+</dialog>
+
+<!-- Pop-up: Add Alarm Rule -->
+<dialog id="ruleCreateDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Add New Alarm Rule</h3>
+        <button class="icon-btn" type="button" onclick="document.getElementById('ruleCreateDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <form id="newRuleForm" class="rule-form" style="grid-template-columns:1fr 1fr;margin-bottom:0;" onsubmit="createRule(event)">
         <label>Rule Name <input id="ruleName" required placeholder="e.g. Low temperature"></label>
-        <label>Description <input id="ruleDesc" required placeholder="e.g. Room below 18 C"></label>
+        <label>Priority
+            <select id="rulePriority">
+                <option value="LOW">Low</option>
+                <option value="MEDIUM" selected>Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
+            </select>
+        </label>
+        <label style="grid-column:1 / -1;">Description <input id="ruleDesc" required placeholder="e.g. Room below 18 C"></label>
         <label>Metric
             <select id="ruleMetric">
                 <option value="temperature">temperature</option>
@@ -239,9 +351,9 @@
         <label>Asset Scope
             <select id="ruleAssetType">
                 <option value="">All Matching Metric</option>
-                <option value="TEMPERATURE_SENSOR">TEMPERATURE_SENSOR</option>
-                <option value="WATER_LEAK_SENSOR">WATER_LEAK_SENSOR</option>
-                <option value="FCU_CONTROLLER">FCU_CONTROLLER</option>
+                <option value="TEMPERATURE_SENSOR">Temperature Sensor</option>
+                <option value="WATER_LEAK_SENSOR">Water Leak Sensor</option>
+                <option value="FCU_CONTROLLER">FCU Controller</option>
             </select>
         </label>
         <label>Operator
@@ -256,36 +368,19 @@
         </label>
         <label>Threshold <input id="ruleThreshold" type="number" step="any" required value="18"></label>
         <label>Duration (sec) <input id="ruleDuration" type="number" min="0" required value="0"></label>
-        <label>Priority
-            <select id="rulePriority">
-                <option value="LOW">LOW</option>
-                <option value="MEDIUM" selected>MEDIUM</option>
-                <option value="HIGH">HIGH</option>
-                <option value="CRITICAL">CRITICAL</option>
-            </select>
-        </label>
-        <div style="display:flex;align-items:flex-end;">
-            <button type="submit" class="primary" style="width:100%;">+ Add Rule</button>
+        <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;margin-top:6px;">
+            <button type="submit" class="primary">Add Rule</button>
         </div>
     </form>
-    <div style="overflow-x:auto;">
-        <table>
-            <thead>
-            <tr>
-                <th>ID</th><th>Name & Description</th><th>Metric</th><th>Asset Scope</th>
-                <th>Condition</th><th>Duration</th><th>Priority</th><th>Status</th><th>Actions</th>
-            </tr>
-            </thead>
-            <tbody id="rulesBody"></tbody>
-        </table>
-    </div>
 </dialog>
 
 <!-- Pop-up: Edit Single Alarm Rule -->
 <dialog id="ruleEditDialog">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <h3 id="editRuleTitle" style="margin:0;">Edit Alarm Rule</h3>
-        <button class="secondary" type="button" onclick="document.getElementById('ruleEditDialog').close()">Cancel</button>
+        <button class="icon-btn" type="button" onclick="document.getElementById('ruleEditDialog').close()" title="Cancel" aria-label="Cancel">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
     </div>
     <form class="rule-form" style="grid-template-columns:1fr 1fr;" onsubmit="saveRuleEdit(event)">
         <input type="hidden" id="editRuleId">
@@ -324,12 +419,28 @@
 </dialog>
 
 <!-- Pop-up: Work Order History -->
-<dialog id="historyDialog">
+<dialog id="historyDialog" class="dialog-wide">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <h3 id="historyTitle" style="margin:0;">Work Order History</h3>
-        <button class="secondary" type="button" onclick="document.getElementById('historyDialog').close()">Close</button>
+        <button class="icon-btn" type="button" onclick="document.getElementById('historyDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
     </div>
     <div id="historyContent"></div>
+</dialog>
+
+<!-- Pop-up: Floor Assets -->
+<dialog id="floorAssetsDialog" class="dialog-wide">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+        <div>
+            <h3 id="floorModalTitle" style="margin:0;">Floor Assets</h3>
+            <div id="floorModalSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('floorAssetsDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="floorAssetsContent"></div>
 </dialog>
 
 <!-- Pop-up: Asset Live Telemetry -->
@@ -342,9 +453,48 @@
                 <div id="assetModalSubtitle" class="subtitle"></div>
             </div>
         </div>
-        <button class="secondary" type="button" onclick="document.getElementById('assetDetailDialog').close()">Close</button>
+        <button class="icon-btn" type="button" onclick="document.getElementById('assetDetailDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
     </div>
     <div id="assetModalContent"></div>
+</dialog>
+
+<!-- Pop-up: Alarm Details -->
+<dialog id="alarmDetailDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 id="alarmModalTitle" style="margin:0;">Alarm Details</h3>
+            <div id="alarmModalSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('alarmDetailDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="alarmModalContent"></div>
+</dialog>
+
+<!-- Pop-up: Close Work Order -->
+<dialog id="closeWoDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Close Work Order</h3>
+            <div id="closeWoSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('closeWoDialog').close()" title="Cancel" aria-label="Cancel">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <form onsubmit="submitCloseWo(event)">
+        <input type="hidden" id="closeWoId">
+        <label class="login-field" style="margin-bottom:14px;">
+            Technician Closing Notes
+            <textarea id="closeWoNotes" rows="3" required placeholder="e.g. Replaced FCU fuse and verified airflow"></textarea>
+        </label>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button class="primary" type="submit">Close Work Order</button>
+        </div>
+    </form>
 </dialog>
 
 <script src="/dashboard/api.js"></script>
@@ -367,7 +517,50 @@
     let technicians = [];
     let currentRules = [];
     const assetsById = new Map();
-    const pageState = { alarms: 0, workOrders: 0, assets: 0, floors: 0 };
+    const alarmsById = new Map();
+    const workOrdersById = new Map();
+    const pageState = { alarms: 0, workOrders: 0, assets: 0, floors: 0, rules: 0 };
+
+    function syncScrollHint(box) {
+        const wrap = box?.closest('.table-scroll-wrap');
+        if (!wrap) return;
+        const hasMore = (box.scrollHeight - box.scrollTop - box.clientHeight) > 6;
+        wrap.classList.toggle('has-more', hasMore);
+    }
+
+    function updateAllScrollHints() {
+        requestAnimationFrame(() => {
+            document.querySelectorAll('.table-scroll-box').forEach(syncScrollHint);
+        });
+    }
+
+    document.querySelectorAll('.table-scroll-box').forEach(box => {
+        box.addEventListener('scroll', () => syncScrollHint(box));
+    });
+    window.addEventListener('resize', updateAllScrollHints);
+
+    function renderEmptyRow(colspan, message) {
+        return `<tr class="empty-table-row"><td colspan="${colspan}">${escapeHtml(message)}</td></tr>`;
+    }
+
+    function buildAssetCardHtml(asset, latest) {
+        const readingsHtml = latest.length
+            ? latest.map(r => `<span class="metric-chip" title="${escapeHtml(formatMetricLabel(r.metric))} | UAE: ${escapeHtml(formatUaeTime(r.timestamp))} | UTC: ${escapeHtml(r.timestamp)}">
+                    ${renderMetricSymbol(r.metric)}
+                    ${formatReadingBadge(r)}
+                </span>`).join('')
+            : `<span style="color:var(--text-muted);font-size:0.8rem;">No readings yet</span>`;
+        return `<div class="asset-card" onclick="openAssetModal('${escapeHtml(asset.id)}')" title="Click to inspect live telemetry">
+            <div class="asset-card-header">
+                ${renderAssetIcon(asset.assetType, 'asset-icon-lg')}
+                <div class="asset-header-info">
+                    <div class="asset-card-name">${escapeHtml(asset.id)}</div>
+                    <div class="asset-loc">${escapeHtml(asset.floor)} &middot; ${escapeHtml(asset.room)}</div>
+                </div>
+            </div>
+            <div class="asset-metrics-row">${readingsHtml}</div>
+        </div>`;
+    }
 
     function switchTab(tab) {
         activeTab = tab;
@@ -377,7 +570,8 @@
         document.querySelectorAll('.tab-panel').forEach(panel => {
             panel.classList.toggle('active', panel.id === 'tab-' + tab);
         });
-        refreshCurrentTab();
+        document.querySelectorAll('table').forEach(initSortableTable);
+    refreshCurrentTab();
     }
 
     function toggleAutoRefresh() {
@@ -404,44 +598,161 @@
             else if (activeTab === 'workOrders') await refreshWorkOrdersTab();
             else if (activeTab === 'assets') await refreshAssetsTab();
             else if (activeTab === 'floors') await refreshFloorsTab();
+            reapplyAllTableSorts();
+            updateAllScrollHints();
         } catch (err) {
             showBanner('error', err.message);
         }
     }
 
+    const PRIORITY_RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+    function tsSortVal(isoUtc) {
+        if (!isoUtc) return 0;
+        const ms = new Date(isoUtc).getTime();
+        return Number.isNaN(ms) ? 0 : ms;
+    }
+
+    function initSortableTable(table) {
+        if (!table || table.dataset.sortReady === 'true') return;
+        table.dataset.sortReady = 'true';
+        const headers = Array.from(table.querySelectorAll('thead th'));
+        headers.forEach((th, colIdx) => {
+            const sortType = th.dataset.sort;
+            if (!sortType) return;
+            th.classList.add('sortable');
+            const label = th.textContent.trim();
+            th.innerHTML = `<button type="button" class="th-sort-btn" title="Sort by ${escapeHtml(label)}">
+                <span>${escapeHtml(label)}</span>
+                <span class="sort-indicator-icon">&#8597;</span>
+            </button>`;
+            th.addEventListener('click', () => {
+                const prev = table._sortState;
+                const nextDir = (prev && prev.colIdx === colIdx && prev.dir === 'asc') ? 'desc' : 'asc';
+                table._sortState = { colIdx, sortType, dir: nextDir };
+                updateSortHeaderIcons(table);
+                applyTableSort(table);
+            });
+        });
+    }
+
+    function updateSortHeaderIcons(table) {
+        const state = table._sortState;
+        table.querySelectorAll('thead th.sortable').forEach(th => {
+            const icon = th.querySelector('.sort-indicator-icon');
+            const idx = Array.prototype.indexOf.call(th.parentElement.children, th);
+            if (state && state.colIdx === idx) {
+                th.setAttribute('data-sort-dir', state.dir);
+                if (icon) icon.innerHTML = state.dir === 'asc' ? '&#8593;' : '&#8595;';
+            } else {
+                th.removeAttribute('data-sort-dir');
+                if (icon) icon.innerHTML = '&#8597;';
+            }
+        });
+    }
+
+    function applyTableSort(table) {
+        const state = table?._sortState;
+        if (!state) return;
+        const tbody = table.querySelector('tbody');
+        if (!tbody) return;
+        const rows = Array.from(tbody.querySelectorAll('tr')).filter(r => !r.classList.contains('empty-table-row'));
+        if (rows.length <= 1) return;
+
+        rows.sort((rowA, rowB) => {
+            const cellA = rowA.children[state.colIdx];
+            const cellB = rowB.children[state.colIdx];
+            const rawA = cellA?.dataset.sortValue ?? cellA?.textContent.trim() ?? '';
+            const rawB = cellB?.dataset.sortValue ?? cellB?.textContent.trim() ?? '';
+
+            let cmp = 0;
+            if (state.sortType === 'num' || state.sortType === 'priority') {
+                cmp = Number(rawA) - Number(rawB);
+            } else {
+                cmp = rawA.localeCompare(rawB, undefined, { numeric: true, sensitivity: 'base' });
+            }
+            return state.dir === 'asc' ? cmp : -cmp;
+        });
+
+        rows.forEach(r => tbody.appendChild(r));
+    }
+
+    function reapplyAllTableSorts() {
+        document.querySelectorAll('table').forEach(applyTableSort);
+    }
+
+    const ICON_ASSIGN = `<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>`;
+    const ICON_START = `<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+    const ICON_CLOSE = `<svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+
     function renderAlarmRows(alarms) {
-        return alarms.map(a => `<tr>
-            <td>#${escapeHtml(a.id)}</td>
-            <td><span class="badge p-${escapeHtml(a.priority)}">${escapeHtml(a.priority)}</span></td>
-            <td>${escapeHtml(a.ruleName)}</td>
-            <td><strong>${escapeHtml(a.assetId)}</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(a.location)}</span></td>
-            <td>${escapeHtml(a.message)}</td>
-            <td>${formatUaeCell(a.triggeredReadingTimestamp)}</td>
-            <td><span class="badge s-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span></td>
-        </tr>`).join('');
+        return alarms.map(a => {
+            alarmsById.set(a.id, a);
+            return `<tr class="clickable-row" onclick="openAlarmModal(${a.id})" title="Click row to inspect full alarm message">
+                <td data-sort-value="${escapeHtml(a.id)}">#${escapeHtml(a.id)}</td>
+                <td class="col-center" data-sort-value="${PRIORITY_RANK[a.priority] || 0}"><span class="badge badge-priority p-${escapeHtml(a.priority)}">${escapeHtml(formatEnumLabel(a.priority))}</span></td>
+                <td>${escapeHtml(a.ruleName)}</td>
+                <td><strong>${escapeHtml(a.assetId)}</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(a.location)}</span></td>
+                <td><div class="alarm-msg-cell">${escapeHtml(a.message)}</div></td>
+                <td class="col-center" data-sort-value="${tsSortVal(a.triggeredReadingTimestamp)}">${formatUaeCell(a.triggeredReadingTimestamp)}</td>
+                <td class="col-center"><span class="badge s-${escapeHtml(a.status)}">${escapeHtml(formatEnumLabel(a.status))}</span></td>
+            </tr>`;
+        }).join('');
+    }
+
+    function openAlarmModal(alarmId) {
+        const a = alarmsById.get(alarmId);
+        if (!a) return;
+        document.getElementById('alarmModalTitle').textContent = `Alarm #${a.id} — ${a.ruleName}`;
+        document.getElementById('alarmModalSubtitle').textContent = `${a.assetId} · ${a.location}`;
+        document.getElementById('alarmModalContent').innerHTML = `
+            <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+                <span class="badge badge-priority p-${escapeHtml(a.priority)}">${escapeHtml(formatEnumLabel(a.priority))}</span>
+                <span class="badge s-${escapeHtml(a.status)}">${escapeHtml(formatEnumLabel(a.status))}</span>
+            </div>
+            <div class="alarm-detail-msg">${escapeHtml(a.message)}</div>
+            <div class="reading-modal-grid">
+                <div class="reading-tile">
+                    <span class="reading-tile-label">Triggered Reading</span>
+                    <div class="reading-tile-time" title="UTC: ${escapeHtml(a.triggeredReadingTimestamp)}">${escapeHtml(formatUaeTime(a.triggeredReadingTimestamp))}</div>
+                </div>
+                <div class="reading-tile">
+                    <span class="reading-tile-label">Raised At</span>
+                    <div class="reading-tile-time" title="UTC: ${escapeHtml(a.raisedAt)}">${escapeHtml(formatUaeTime(a.raisedAt))}</div>
+                </div>
+                <div class="reading-tile">
+                    <span class="reading-tile-label">Cleared At</span>
+                    <div class="reading-tile-time">${a.clearedAt ? `<span title="UTC: ${escapeHtml(a.clearedAt)}">${escapeHtml(formatUaeTime(a.clearedAt))}</span>` : '<span style="color:var(--text-muted)">Still active</span>'}</div>
+                </div>
+            </div>`;
+        document.getElementById('alarmDetailDialog').showModal();
     }
 
     function renderWorkOrderRows(orders) {
         const techOptions = technicians.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
         return orders.map(w => {
-            let actionHtml = `<button class="secondary" type="button" onclick="openHistory(${w.id})">History</button>`;
+            workOrdersById.set(w.id, w);
+            let actionHtml = `<span class="badge s-CLEARED" title="Work order closed">&#10003; Done</span>`;
             if (w.status === 'OPEN') {
                 actionHtml = `<select aria-label="Select technician">${techOptions}</select>
-                    <button class="primary" type="button" onclick="assignWo(${w.id}, this)">Assign</button>` + actionHtml;
+                    <button class="icon-btn icon-btn-accent" type="button" onclick="assignWo(${w.id}, this)"
+                            title="Assign selected technician (Open -> Assigned)" aria-label="Assign technician">${ICON_ASSIGN}</button>`;
             } else if (w.status === 'ASSIGNED') {
-                actionHtml = `<button class="primary" type="button" onclick="startWo(${w.id})">Start</button>` + actionHtml;
+                actionHtml = `<button class="icon-btn icon-btn-accent" type="button" onclick="startWo(${w.id})"
+                            title="Start work order (Assigned -> In Progress)" aria-label="Start work order">${ICON_START}</button>`;
             } else if (w.status === 'IN_PROGRESS') {
-                actionHtml = `<button class="primary" type="button" onclick="closeWo(${w.id})">Close</button>` + actionHtml;
+                actionHtml = `<button class="icon-btn icon-btn-ok" type="button" onclick="openCloseWoModal(${w.id})"
+                            title="Close work order with technician notes (In Progress -> Closed)" aria-label="Close work order">${ICON_CLOSE}</button>`;
             }
-            return `<tr>
-                <td>#${escapeHtml(w.id)}</td>
-                <td>${escapeHtml(w.workOrderType)}</td>
-                <td><span class="badge p-${escapeHtml(w.priority)}">${escapeHtml(w.priority)}</span></td>
+            return `<tr class="clickable-row" onclick="openHistory(${w.id})" title="Click row to view work order history">
+                <td data-sort-value="${escapeHtml(w.id)}">#${escapeHtml(w.id)}</td>
+                <td>${escapeHtml(formatEnumLabel(w.workOrderType))}</td>
+                <td class="col-center" data-sort-value="${PRIORITY_RANK[w.priority] || 0}"><span class="badge badge-priority p-${escapeHtml(w.priority)}">${escapeHtml(formatEnumLabel(w.priority))}</span></td>
                 <td><strong>${escapeHtml(w.title)}</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(w.location)}</span></td>
-                <td><span class="badge s-${escapeHtml(w.status)}">${escapeHtml(w.status)}</span></td>
+                <td class="col-center"><span class="badge s-${escapeHtml(w.status)}">${escapeHtml(formatEnumLabel(w.status))}</span></td>
                 <td>${w.assignedTechnician ? escapeHtml(w.assignedTechnician.name) : '<span style="color:var(--text-muted)">Unassigned</span>'}</td>
-                <td>${formatUaeCell(w.createdAt)}</td>
-                <td><div class="actions-cell">${actionHtml}</div></td>
+                <td class="col-center" data-sort-value="${tsSortVal(w.createdAt)}">${formatUaeCell(w.createdAt)}</td>
+                <td class="col-center" onclick="event.stopPropagation()"><div class="actions-cell">${actionHtml}</div></td>
             </tr>`;
         }).join('');
     }
@@ -463,71 +774,81 @@
             </div>`;
     }
 
+    function scrollAssetsCarousel(direction) {
+        const track = document.getElementById('assetsGrid');
+        if (!track) return;
+        const firstCard = track.querySelector('.asset-card');
+        const step = firstCard ? firstCard.getBoundingClientRect().width + 12 : 288;
+        track.scrollBy({ left: direction * step, behavior: 'smooth' });
+    }
+
+    function updateCarouselButtons() {
+        const track = document.getElementById('assetsGrid');
+        const prevBtn = document.getElementById('assetsPrevBtn');
+        const nextBtn = document.getElementById('assetsNextBtn');
+        if (!track || !prevBtn || !nextBtn) return;
+        prevBtn.disabled = track.scrollLeft <= 2;
+        nextBtn.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+    }
+
+    window.addEventListener('resize', updateCarouselButtons);
+
     async function refreshOverview() {
-        const [buildings, activeAlarmsTop3, top3Wo, closedWoPage, assetsPage] = await Promise.all([
+        const bq = encodeURIComponent(buildingParam);
+        const [buildings, activeAlarmsTop3, activeWoTop3, assetsPage] = await Promise.all([
             apiFetch('/buildings'),
-            apiFetch(`/alarms?status=ACTIVE&building=${encodeURIComponent(buildingParam)}&page=0&size=3`),
-            apiFetch(`/work-orders?building=${encodeURIComponent(buildingParam)}&page=0&size=3`),
-            apiFetch(`/work-orders?status=CLOSED&building=${encodeURIComponent(buildingParam)}&page=0&size=1`),
-            apiFetch(`/assets?building=${encodeURIComponent(buildingParam)}&page=0&size=10`)
+            apiFetch(`/alarms?status=ACTIVE&building=${bq}&page=0&size=3`),
+            apiFetch(`/work-orders?building=${bq}&excludeClosed=true&page=0&size=3`),
+            apiFetch(`/assets?building=${bq}&page=0&size=10`)
         ]);
 
         const facility = buildings.find(b => b.name.toLowerCase() === buildingParam.toLowerCase());
         document.getElementById('kpiAssets').textContent = facility ? facility.assetCount : assetsPage.totalElements;
         document.getElementById('kpiAlarms').textContent = facility ? facility.activeAlarms : activeAlarmsTop3.totalElements;
-        document.getElementById('kpiOpenWo').textContent = facility
-            ? (facility.openWorkOrders + facility.inProgressWorkOrders)
-            : 0;
-        document.getElementById('kpiClosedWo').textContent = closedWoPage.totalElements;
+        document.getElementById('kpiOpenWo').textContent = activeWoTop3.totalElements;
 
-        // Overview Alarms: collapsed if 0, max 3 rows + "Show more" if > 0
-        const alarmsWrap = document.getElementById('overviewAlarmsBodyWrap');
-        const alarmsControls = document.getElementById('overviewAlarmsControls');
-        if (activeAlarmsTop3.totalElements === 0) {
-            alarmsWrap.style.display = 'none';
-            alarmsControls.innerHTML = '<span class="collapsed-pill">No active alarms</span>';
-        } else {
-            alarmsWrap.style.display = 'block';
-            document.getElementById('overviewAlarmsBody').innerHTML = renderAlarmRows(activeAlarmsTop3.content);
-            alarmsControls.innerHTML = `
-                <span class="collapsed-pill">${activeAlarmsTop3.totalElements} active</span>
-                <button class="secondary" type="button" onclick="switchTab('alarms')">Show more &rarr;</button>`;
-        }
-
-        // Overview Work Orders: collapsed if 0, max 3 rows + "Show more" if > 0
-        const woWrap = document.getElementById('overviewWoBodyWrap');
-        const woControls = document.getElementById('overviewWoControls');
-        if (top3Wo.totalElements === 0) {
-            woWrap.style.display = 'none';
-            woControls.innerHTML = '<span class="collapsed-pill">No work orders</span>';
-        } else {
-            woWrap.style.display = 'block';
-            document.getElementById('overviewWoBody').innerHTML = renderWorkOrderRows(top3Wo.content);
-            woControls.innerHTML = `
-                <span class="collapsed-pill">${top3Wo.totalElements} total</span>
-                <button class="secondary" type="button" onclick="switchTab('workOrders')">Show more &rarr;</button>`;
-        }
-
-        // Assets & Latest Readings cards (ordered by floor from API, building omitted)
+        // Assets & Latest Readings carousel (ordered by floor from API, building omitted)
+        document.getElementById('overviewAssetsCount').textContent = String(assetsPage.totalElements);
+        const track = document.getElementById('assetsGrid');
+        const prevScroll = track ? track.scrollLeft : 0;
         const cards = await Promise.all(assetsPage.content.map(async asset => {
             assetsById.set(asset.id, asset);
             const latest = await apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
-            const readingsHtml = latest.length
-                ? latest.map(r => `<div class="reading-row" title="UAE: ${escapeHtml(formatUaeTime(r.timestamp))} | UTC: ${escapeHtml(r.timestamp)}">
-                        <span>${escapeHtml(formatMetricLabel(r.metric))}</span>
-                        ${formatReadingBadge(r)}
-                    </div>`).join('')
-                : `<div class="reading-row" style="color:var(--text-muted)"><span>No readings yet</span></div>`;
-            return `<div class="asset-card" onclick="openAssetModal('${escapeHtml(asset.id)}')">
-                <div class="asset-title">
-                    <span>${escapeHtml(asset.id)}</span>
-                    ${renderAssetIcon(asset.assetType)}
-                </div>
-                <div class="asset-loc">${escapeHtml(asset.floor)} &middot; ${escapeHtml(asset.room)}</div>
-                ${readingsHtml}
-            </div>`;
+            return buildAssetCardHtml(asset, latest);
         }));
-        document.getElementById('assetsGrid').innerHTML = cards.join('');
+        track.innerHTML = cards.join('');
+        track.scrollLeft = prevScroll;
+        requestAnimationFrame(updateCarouselButtons);
+
+        // Overview Alarms: collapsed if 0, max 3 rows + "Show more" if > 0
+        const alarmsWrap = document.getElementById('overviewAlarmsBodyWrap');
+        const alarmsCountBadge = document.getElementById('overviewAlarmsCount');
+        const alarmsControls = document.getElementById('overviewAlarmsControls');
+        if (activeAlarmsTop3.totalElements === 0) {
+            alarmsWrap.style.display = 'none';
+            alarmsCountBadge.textContent = 'No active alarms';
+            alarmsControls.innerHTML = '';
+        } else {
+            alarmsWrap.style.display = 'block';
+            document.getElementById('overviewAlarmsBody').innerHTML = renderAlarmRows(activeAlarmsTop3.content);
+            alarmsCountBadge.textContent = `${activeAlarmsTop3.totalElements} active`;
+            alarmsControls.innerHTML = `<button class="secondary" type="button" onclick="switchTab('alarms')">Show more &rarr;</button>`;
+        }
+
+        // Overview Work Orders: non-closed only; collapsed if 0, max 3 rows + "Show more" if > 0
+        const woWrap = document.getElementById('overviewWoBodyWrap');
+        const woCountBadge = document.getElementById('overviewWoCount');
+        const woControls = document.getElementById('overviewWoControls');
+        if (activeWoTop3.totalElements === 0) {
+            woWrap.style.display = 'none';
+            woCountBadge.textContent = 'No active work orders';
+            woControls.innerHTML = '';
+        } else {
+            woWrap.style.display = 'block';
+            document.getElementById('overviewWoBody').innerHTML = renderWorkOrderRows(activeWoTop3.content);
+            woCountBadge.textContent = String(activeWoTop3.totalElements);
+            woControls.innerHTML = `<button class="secondary" type="button" onclick="switchTab('workOrders')">Show more &rarr;</button>`;
+        }
     }
 
     async function refreshAlarmsTab() {
@@ -543,7 +864,7 @@
         const tbody = document.getElementById('alarmsPageBody');
         tbody.innerHTML = pageResp.content.length
             ? renderAlarmRows(pageResp.content)
-            : '<tr><td colspan="7" style="color:var(--text-muted);">No alarms matching filter.</td></tr>';
+            : renderEmptyRow(7, 'No alarms matching filter.');
         renderPagination('alarmsPagination', pageResp, 'goAlarmsPage');
     }
 
@@ -572,7 +893,7 @@
         const tbody = document.getElementById('woPageBody');
         tbody.innerHTML = pageResp.content.length
             ? renderWorkOrderRows(pageResp.content)
-            : '<tr><td colspan="8" style="color:var(--text-muted);">No work orders matching filter.</td></tr>';
+            : renderEmptyRow(8, 'No work orders matching filter.');
         renderPagination('woPagination', pageResp, 'goWoPage');
     }
 
@@ -597,14 +918,14 @@
         pageResp.content.forEach(a => assetsById.set(a.id, a));
         tbody.innerHTML = pageResp.content.length
             ? pageResp.content.map(a => `<tr class="clickable-row" onclick="openAssetModal('${escapeHtml(a.id)}')" title="Click to inspect live telemetry">
-                <td>${renderAssetIcon(a.assetType)}</td>
+                <td data-sort-value="${escapeHtml(a.assetType)}">${renderAssetIcon(a.assetType)}</td>
                 <td><strong>${escapeHtml(a.id)}</strong></td>
                 <td>${escapeHtml(a.name)}</td>
                 <td>${escapeHtml(a.floor)}</td>
                 <td>${escapeHtml(a.room)}</td>
-                <td>${formatUaeCell(a.installedAt)}</td>
+                <td class="col-center" data-sort-value="${tsSortVal(a.installedAt)}">${formatUaeCell(a.installedAt)}</td>
             </tr>`).join('')
-            : '<tr><td colspan="6" style="color:var(--text-muted);">No assets registered.</td></tr>';
+            : renderEmptyRow(6, 'No assets registered.');
         renderPagination('assetsPagination', pageResp, 'goAssetsPage');
     }
 
@@ -622,14 +943,14 @@
         const pageResp = await apiFetch('/floors?' + params.toString());
         const tbody = document.getElementById('floorsTableBody');
         tbody.innerHTML = pageResp.content.length
-            ? pageResp.content.map(f => `<tr>
-                <td>${escapeHtml(f.floorNumber)}</td>
+            ? pageResp.content.map(f => `<tr class="clickable-row" onclick="openFloorModal('${escapeHtml(f.name)}', ${escapeHtml(f.floorNumber)})" title="Click to inspect rooms and assets on ${escapeHtml(f.name)}">
+                <td data-sort-value="${escapeHtml(f.floorNumber)}">${escapeHtml(f.floorNumber)}</td>
                 <td><strong>${escapeHtml(f.name)}</strong></td>
                 <td>${escapeHtml(f.building)}</td>
-                <td>${escapeHtml(f.roomCount)}</td>
-                <td><strong>${escapeHtml(f.assetCount)}</strong></td>
+                <td class="col-center" data-sort-value="${escapeHtml(f.roomCount)}">${escapeHtml(f.roomCount)}</td>
+                <td class="col-center" data-sort-value="${escapeHtml(f.assetCount)}"><strong>${escapeHtml(f.assetCount)}</strong></td>
             </tr>`).join('')
-            : '<tr><td colspan="5" style="color:var(--text-muted);">No floors found.</td></tr>';
+            : renderEmptyRow(5, 'No floors found.');
         renderPagination('floorsPagination', pageResp, 'goFloorsPage');
     }
 
@@ -638,8 +959,75 @@
         refreshFloorsTab();
     }
 
+    function toggleRoomAccordion(headerBtn) {
+        const card = headerBtn.closest('.room-accordion');
+        if (!card) return;
+        const expanded = card.getAttribute('data-expanded') === 'true';
+        const next = !expanded;
+        card.setAttribute('data-expanded', String(next));
+        headerBtn.setAttribute('aria-expanded', String(next));
+        const label = headerBtn.querySelector('.expand-label');
+        if (label) label.textContent = next ? 'Collapse' : 'Expand';
+    }
+
+    async function openFloorModal(floorName, floorNumber) {
+        try {
+            const params = new URLSearchParams({
+                building: buildingParam,
+                floor: floorName,
+                page: '0',
+                size: String(PAGE_SIZE)
+            });
+            const pageResp = await apiFetch('/assets?' + params.toString());
+            const floorAssets = pageResp.content || [];
+            document.getElementById('floorModalTitle').textContent = `${floorName} (Level ${floorNumber})`;
+            document.getElementById('floorModalSubtitle').textContent =
+                `${buildingParam} · ${pageResp.totalElements} asset(s) across rooms — expand a room to inspect telemetry`;
+
+            const container = document.getElementById('floorAssetsContent');
+            if (!floorAssets.length) {
+                container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:36px 0;">No assets registered on this floor.</p>';
+            } else {
+                const latestList = await Promise.all(floorAssets.map(async asset => {
+                    assetsById.set(asset.id, asset);
+                    return apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
+                }));
+
+                const byRoom = new Map();
+                floorAssets.forEach((asset, idx) => {
+                    if (!byRoom.has(asset.room)) byRoom.set(asset.room, []);
+                    byRoom.get(asset.room).push({ asset, latest: latestList[idx] });
+                });
+
+                container.innerHTML = Array.from(byRoom.entries()).map(([roomName, entries]) => {
+                    const cardsHtml = entries.map(e => buildAssetCardHtml(e.asset, e.latest)).join('');
+                    const countLabel = `${entries.length} ${entries.length === 1 ? 'asset' : 'assets'}`;
+                    return `<div class="room-accordion" data-expanded="false">
+                        <button class="room-accordion-header" type="button" aria-expanded="false" onclick="toggleRoomAccordion(this)">
+                            <div class="room-accordion-title">
+                                <strong>${escapeHtml(roomName)}</strong>
+                                <span class="collapsed-pill">${escapeHtml(countLabel)}</span>
+                            </div>
+                            <span class="room-expand-cue">
+                                <span class="expand-label">Expand</span>
+                                <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                            </span>
+                        </button>
+                        <div class="room-accordion-body">
+                            <div class="floor-assets-grid">${cardsHtml}</div>
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+            document.getElementById('floorAssetsDialog').showModal();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
     async function openAlarmRulesModal() {
         try {
+            pageState.rules = 0;
             await refreshRules();
             document.getElementById('alarmRulesDialog').showModal();
         } catch (err) {
@@ -648,26 +1036,42 @@
     }
 
     async function refreshRules() {
-        currentRules = await apiFetch('/rules');
+        const params = new URLSearchParams({
+            page: String(pageState.rules),
+            size: String(PAGE_SIZE)
+        });
+        const pageResp = await apiFetch('/rules?' + params.toString());
+        currentRules = pageResp.content || [];
         const tbody = document.getElementById('rulesBody');
-        if (!currentRules.length) {
-            tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);">No rules configured.</td></tr>';
-            return;
-        }
-        tbody.innerHTML = currentRules.map(r => `<tr>
-            <td>#${escapeHtml(r.id)}</td>
-            <td><strong>${escapeHtml(r.name)}</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(r.description)}</span></td>
-            <td><code>${escapeHtml(r.metric)}</code></td>
-            <td>${r.assetType ? escapeHtml(r.assetType) : '<span style="color:var(--text-muted)">ALL</span>'}</td>
-            <td><strong>${escapeHtml(r.operator)} ${escapeHtml(r.threshold)}</strong></td>
-            <td>${escapeHtml(r.durationSeconds)}s</td>
-            <td><span class="badge p-${escapeHtml(r.priority)}">${escapeHtml(r.priority)}</span></td>
-            <td><span class="badge ${r.enabled ? 's-CLEARED' : 's-DISABLED'}">${r.enabled ? 'ENABLED' : 'DISABLED'}</span></td>
-            <td><div class="actions-cell">
-                <button class="secondary" type="button" onclick="openEditRule(${r.id})">Edit</button>
-                <button class="secondary" type="button" onclick="toggleRule(${r.id}, ${!r.enabled})">${r.enabled ? 'Disable' : 'Enable'}</button>
-            </div></td>
-        </tr>`).join('');
+        tbody.innerHTML = currentRules.length
+            ? currentRules.map(r => `<tr>
+                <td data-sort-value="${escapeHtml(r.id)}">#${escapeHtml(r.id)}</td>
+                <td><strong>${escapeHtml(r.name)}</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(r.description)}</span></td>
+                <td><code>${escapeHtml(r.metric)}</code></td>
+                <td>${r.assetType ? escapeHtml(formatEnumLabel(r.assetType)) : '<span style="color:var(--text-muted)">All</span>'}</td>
+                <td><strong>${escapeHtml(r.operator)} ${escapeHtml(r.threshold)}</strong></td>
+                <td data-sort-value="${escapeHtml(r.durationSeconds)}">${escapeHtml(r.durationSeconds)}s</td>
+                <td class="col-center" data-sort-value="${PRIORITY_RANK[r.priority] || 0}"><span class="badge badge-priority p-${escapeHtml(r.priority)}">${escapeHtml(formatEnumLabel(r.priority))}</span></td>
+                <td class="col-center"><span class="badge ${r.enabled ? 's-CLEARED' : 's-DISABLED'}">${r.enabled ? 'Enabled' : 'Disabled'}</span></td>
+                <td class="col-center"><div class="actions-cell">
+                    <button class="secondary" type="button" onclick="openEditRule(${r.id})">Edit</button>
+                    <button class="secondary" type="button" onclick="toggleRule(${r.id}, ${!r.enabled})">${r.enabled ? 'Disable' : 'Enable'}</button>
+                </div></td>
+            </tr>`).join('')
+            : renderEmptyRow(9, 'No rules configured.');
+        renderPagination('rulesPagination', pageResp, 'goRulesPage');
+        reapplyAllTableSorts();
+        updateAllScrollHints();
+    }
+
+    function goRulesPage(page) {
+        pageState.rules = Math.max(page, 0);
+        refreshRules();
+    }
+
+    function openCreateRuleModal() {
+        document.getElementById('newRuleForm').reset();
+        document.getElementById('ruleCreateDialog').showModal();
     }
 
     async function createRule(event) {
@@ -691,6 +1095,7 @@
                 body: JSON.stringify(payload)
             });
             document.getElementById('newRuleForm').reset();
+            document.getElementById('ruleCreateDialog').close();
             showBanner('info', `Created alarm rule '${payload.name}'.`);
             await refreshRules();
         } catch (err) {
@@ -779,15 +1184,31 @@
         }
     }
 
-    async function closeWo(id) {
-        const notes = prompt('Enter technician closing notes:');
-        if (!notes || !notes.trim()) return;
+    function openCloseWoModal(id) {
+        const wo = workOrdersById.get(id);
+        document.getElementById('closeWoId').value = id;
+        document.getElementById('closeWoSubtitle').textContent = wo
+            ? `#${wo.id} — ${wo.title} (${wo.location})`
+            : `Work Order #${id}`;
+        document.getElementById('closeWoNotes').value = '';
+        document.getElementById('closeWoDialog').showModal();
+    }
+
+    async function submitCloseWo(event) {
+        event.preventDefault();
+        const id = document.getElementById('closeWoId').value;
+        const notes = document.getElementById('closeWoNotes').value.trim();
+        if (!notes) {
+            showBanner('error', 'Closing notes are required.');
+            return;
+        }
         try {
             await apiFetch(`/work-orders/${id}/close`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ notes: notes.trim() })
+                body: JSON.stringify({ notes })
             });
+            document.getElementById('closeWoDialog').close();
             await refreshCurrentTab();
         } catch (err) {
             showBanner('error', err.message);
@@ -799,15 +1220,21 @@
             const detail = await apiFetch(`/work-orders/${id}`);
             document.getElementById('historyTitle').textContent = `Work Order #${detail.id} — ${detail.title}`;
             const rows = detail.history.map(h => `<tr>
-                <td>${formatUaeCell(h.createdAt)}</td>
-                <td><strong>${escapeHtml(h.eventType)}</strong></td>
+                <td class="col-center" data-sort-value="${tsSortVal(h.createdAt)}">${formatUaeCell(h.createdAt)}</td>
+                <td><strong>${escapeHtml(formatEnumLabel(h.eventType))}</strong></td>
                 <td>${escapeHtml(h.actor)}</td>
                 <td>${escapeHtml(h.note)}</td>
             </tr>`).join('');
             document.getElementById('historyContent').innerHTML = `
                 <p style="font-size:0.875rem;color:var(--text-muted);">${escapeHtml(detail.description)}</p>
-                <table><thead><tr><th>Time (UAE)</th><th>Event</th><th>Actor</th><th>Note</th></tr></thead>
+                <table><thead><tr>
+                    <th class="col-center" data-sort="num">Time (GST)</th>
+                    <th data-sort="text">Event</th>
+                    <th data-sort="text">Actor</th>
+                    <th data-sort="text">Note</th>
+                </tr></thead>
                 <tbody>${rows}</tbody></table>`;
+            initSortableTable(document.querySelector('#historyContent table'));
             document.getElementById('historyDialog').showModal();
         } catch (err) {
             showBanner('error', err.message);
@@ -832,7 +1259,7 @@
                     <div class="reading-tile">
                         <span class="reading-tile-label">${escapeHtml(formatMetricLabel(r.metric))}</span>
                         <div>${formatReadingBadge(r)}</div>
-                        <span class="reading-tile-time">${formatUaeCell(r.timestamp)}</span>
+                        <span class="reading-tile-time" title="UTC: ${escapeHtml(r.timestamp)}">${escapeHtml(formatUaeTime(r.timestamp))}</span>
                     </div>`).join('');
                 contentEl.innerHTML = `<div class="reading-modal-grid">${tiles}</div>`;
             }
@@ -859,12 +1286,18 @@
         if (autoRefreshEnabled
                 && !interactingWithForm
                 && !document.getElementById('historyDialog')?.open
+                && !document.getElementById('closeWoDialog')?.open
+                && !document.getElementById('alarmDetailDialog')?.open
                 && !document.getElementById('alarmRulesDialog').open
+                && !document.getElementById('ruleCreateDialog')?.open
+                && !document.getElementById('ruleEditDialog')?.open
+                && !document.getElementById('floorAssetsDialog')?.open
                 && !document.getElementById('assetDetailDialog').open) {
             refreshCurrentTab();
         }
     }, 5000);
 
+    document.querySelectorAll('table').forEach(initSortableTable);
     refreshCurrentTab();
 </script>
 </body>

@@ -14,8 +14,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 /**
  * REST endpoints for querying raised/cleared alarms and managing data-driven alarm rules.
  */
@@ -43,10 +41,12 @@ public class AlarmController {
         return alarmQueryService.listAlarms(status, building, page, size);
     }
 
-    @Operation(summary = "List configured data-driven alarm rules")
+    @Operation(summary = "List configured data-driven alarm rules (paginated, max 10 per page)")
     @GetMapping("/rules")
-    public List<AlarmRuleResponse> listRules() {
-        return alarmQueryService.listRules();
+    public PagedResponse<AlarmRuleResponse> listRules(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return alarmQueryService.listRules(page, size);
     }
 
     @Operation(summary = "Create a new data-driven alarm rule")

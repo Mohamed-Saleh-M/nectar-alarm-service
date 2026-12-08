@@ -51,7 +51,34 @@ function logout() {
     window.location.replace('/dashboard/login.html');
 }
 
+function setNavStatus(state, message = '') {
+    const dot = document.getElementById('navStatusDot');
+    if (!dot) return;
+    if (state === 'error') {
+        dot.classList.remove('is-ok');
+        dot.classList.add('is-error');
+        const reason = message || 'Connection or API error';
+        dot.title = reason;
+        dot.setAttribute('aria-label', 'Issue: ' + reason);
+    } else {
+        dot.classList.remove('is-error');
+        dot.classList.add('is-ok');
+        dot.title = 'Connected — all systems operational';
+        dot.setAttribute('aria-label', 'System status: operational');
+    }
+}
+
 function showBanner(type, text) {
+    const navDot = document.getElementById('navStatusDot');
+    if (navDot) {
+        if (type === 'error' && text) {
+            setNavStatus('error', text);
+            return;
+        }
+        if (!type) {
+            setNavStatus('ok');
+        }
+    }
     const el = document.getElementById('statusBanner');
     if (!el) return;
     if (!text) {
@@ -72,27 +99,38 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-const uaeDateFormatter = new Intl.DateTimeFormat('en-GB', {
+const uaeTimeOnlyFormatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Dubai',
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: false
 });
 
+const uaeDateOnlyFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit'
+});
+
 function formatUaeTime(isoUtc) {
     if (!isoUtc) return '-';
     const date = new Date(isoUtc);
     if (Number.isNaN(date.getTime())) return String(isoUtc);
-    return uaeDateFormatter.format(date) + ' GST';
+    return `${uaeTimeOnlyFormatter.format(date)} · ${uaeDateOnlyFormatter.format(date)} (GST)`;
 }
 
 function formatUaeCell(isoUtc) {
     if (!isoUtc) return '-';
-    return `<span title="UTC: ${escapeHtml(isoUtc)}">${escapeHtml(formatUaeTime(isoUtc))}</span>`;
+    const date = new Date(isoUtc);
+    if (Number.isNaN(date.getTime())) return escapeHtml(String(isoUtc));
+    const timeStr = uaeTimeOnlyFormatter.format(date);
+    const dateStr = uaeDateOnlyFormatter.format(date);
+    return `<div class="time-cell" title="GST (UTC+4) | UTC: ${escapeHtml(isoUtc)}">
+        <div class="time-main">${escapeHtml(timeStr)}</div>
+        <div class="time-sub">${escapeHtml(dateStr)}</div>
+    </div>`;
 }
 
 const ASSET_TYPE_META = {
@@ -110,12 +148,36 @@ const ASSET_TYPE_META = {
     }
 };
 
-function renderAssetIcon(assetType) {
+function renderAssetIcon(assetType, sizeClass = 'asset-icon-pill') {
     const meta = ASSET_TYPE_META[assetType] || {
         label: assetType || 'Device',
         svg: `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>`
     };
-    return `<span class="asset-icon-pill" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}">${meta.svg}</span>`;
+    return `<span class="${escapeHtml(sizeClass)}" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}">${meta.svg}</span>`;
+}
+
+const METRIC_SYMBOLS = {
+    temperature: `<svg viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>`,
+    battery: `<svg viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><line x1="6" y1="10" x2="6" y2="14"/><line x1="10" y1="10" x2="10" y2="14"/></svg>`,
+    leak: `<svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
+    fan_state: `<svg viewBox="0 0 24 24"><path d="M12 12c0-3 2.5-5.5 5-5.5s4 1.5 4 3.5-2 3.5-4.5 3.5H12zm0 0c3 0 5.5 2.5 5.5 5s-1.5 4-3.5 4-3.5-2-3.5-4.5V12zm0 0c0 3-2.5 5.5-5 5.5S3 16 3 14s2-3.5 4.5-3.5H12zm0 0c-3 0-5.5-2.5-5.5-5S8 3 10 3s3.5 2 3.5 4.5V12z"/><circle cx="12" cy="12" r="1.5"/></svg>`,
+    fault_code: `<svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    setpoint: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>`
+};
+
+function renderMetricSymbol(metric) {
+    const label = formatMetricLabel(metric);
+    const svg = METRIC_SYMBOLS[metric] || `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg>`;
+    return `<span class="metric-symbol" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${svg}</span>`;
+}
+
+function formatEnumLabel(value) {
+    if (!value) return '-';
+    return String(value)
+        .split('_')
+        .filter(Boolean)
+        .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+        .join(' ');
 }
 
 function formatMetricLabel(metric) {
@@ -163,7 +225,14 @@ function formatReadingBadge(reading) {
 
 async function apiFetch(path, options = {}, { redirectOn401 = true } = {}) {
     const headers = { ...(options.headers || {}), 'X-API-Key': getApiKey() };
-    const res = await fetch(path, { ...options, headers });
+    let res;
+    try {
+        res = await fetch(path, { ...options, headers });
+    } catch (err) {
+        const msg = err?.message || 'Failed to fetch';
+        setNavStatus('error', msg);
+        throw err;
+    }
     if (res.status === 401 && redirectOn401) {
         clearApiKey();
         window.location.replace('/dashboard/login.html');
@@ -175,7 +244,9 @@ async function apiFetch(path, options = {}, { redirectOn401 = true } = {}) {
             const body = await res.json();
             if (body && body.message) errText = body.message;
         } catch (_) {}
+        setNavStatus('error', errText);
         throw new Error(errText);
     }
+    setNavStatus('ok');
     return res.json();
 }

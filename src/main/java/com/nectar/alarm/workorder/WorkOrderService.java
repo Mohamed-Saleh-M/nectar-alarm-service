@@ -5,14 +5,17 @@ import com.nectar.alarm.common.PagedResponse;
 import com.nectar.alarm.common.ResourceNotFoundException;
 import com.nectar.alarm.rules.Alarm;
 import com.nectar.alarm.rules.AlarmPriority;
+import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -171,15 +174,36 @@ public class WorkOrderService {
             String rawStatus,
             String rawPriority,
             String building,
+            boolean excludeClosed,
             int page,
             int size) {
         WorkOrderStatus status = parseEnum(rawStatus, WorkOrderStatus.class, "work order status");
         AlarmPriority priority = parseEnum(rawPriority, AlarmPriority.class, "priority");
         String normalizedBuilding = (building == null || building.isBlank()) ? null : building.trim();
 
+        Specification<WorkOrder> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (priority != null) {
+                predicates.add(cb.equal(root.get("priority"), priority));
+            }
+            if (excludeClosed) {
+                predicates.add(cb.notEqual(root.get("status"), WorkOrderStatus.CLOSED));
+            }
+            if (normalizedBuilding != null) {
+                var buildingJoin = root.join("asset").join("room").join("floor").join("building");
+                predicates.add(cb.equal(cb.lower(buildingJoin.get("name")), normalizedBuilding.toLowerCase(Locale.ROOT)));
+            }
+            if (Long.class != query.getResultType() && long.class != query.getResultType()) {
+                query.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
         return PagedResponse.from(
-                workOrderRepository.findFiltered(
-                        status, priority, normalizedBuilding, PagedResponse.toPageable(page, size)),
+                workOrderRepository.findAll(spec, PagedResponse.toPageable(page, size)),
                 WorkOrderSummaryResponse::from);
     }
 
