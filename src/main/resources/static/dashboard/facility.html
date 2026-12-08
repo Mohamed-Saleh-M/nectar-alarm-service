@@ -419,8 +419,8 @@
         return orders.map(w => {
             let actionHtml = `<button class="secondary" type="button" onclick="openHistory(${w.id})">History</button>`;
             if (w.status === 'OPEN') {
-                actionHtml = `<select id="tech-${w.id}">${techOptions}</select>
-                    <button class="primary" type="button" onclick="assignWo(${w.id})">Assign</button>` + actionHtml;
+                actionHtml = `<select aria-label="Select technician">${techOptions}</select>
+                    <button class="primary" type="button" onclick="assignWo(${w.id}, this)">Assign</button>` + actionHtml;
             } else if (w.status === 'ASSIGNED') {
                 actionHtml = `<button class="primary" type="button" onclick="startWo(${w.id})">Start</button>` + actionHtml;
             } else if (w.status === 'IN_PROGRESS') {
@@ -744,9 +744,14 @@
         }
     }
 
-    async function assignWo(id) {
+    async function assignWo(id, triggerBtn) {
         try {
-            const technicianId = Number(document.getElementById('tech-' + id).value);
+            const selectEl = triggerBtn?.closest('.actions-cell')?.querySelector('select');
+            if (!selectEl || !selectEl.value) {
+                showBanner('error', 'No technician selected');
+                return;
+            }
+            const technicianId = Number(selectEl.value);
             await apiFetch(`/work-orders/${id}/assign`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -841,7 +846,12 @@
     }
 
     setInterval(() => {
+        const active = document.activeElement;
+        const interactingWithForm = active && active.closest('main')
+            && (active.tagName === 'SELECT' || active.tagName === 'INPUT');
         if (autoRefreshEnabled
+                && !interactingWithForm
+                && !document.getElementById('historyDialog')?.open
                 && !document.getElementById('alarmRulesDialog').open
                 && !document.getElementById('assetDetailDialog').open) {
             refreshCurrentTab();
