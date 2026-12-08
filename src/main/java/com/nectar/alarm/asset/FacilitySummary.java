@@ -9,7 +9,10 @@ public record FacilitySummary(
         int floorCount,
         int roomCount,
         int assetCount,
+        int healthyAssets,
         long activeAlarms,
+        long criticalAlarms,
+        long highAlarms,
         long openWorkOrders,
         long inProgressWorkOrders
 ) {

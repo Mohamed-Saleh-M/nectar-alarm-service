@@ -15,17 +15,17 @@
         </span>
     </div>
     <div class="controls">
-        <a class="icon-btn" href="/dashboard/simulator.html" title="Telemetry Simulator" aria-label="Telemetry Simulator">
+        <a class="icon-btn" href="/dashboard/simulator.html" title="Telemetry Simulator — send live test readings" aria-label="Telemetry Simulator">
             <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         </a>
-        <button class="icon-btn" type="button" onclick="loadFacilities()" title="Refresh facilities" aria-label="Refresh facilities">
+        <button class="icon-btn" type="button" onclick="loadFacilities()" title="Refresh facility portfolio now" aria-label="Refresh facilities">
             <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
         </button>
         <button id="themeToggleBtn" class="icon-btn" type="button" onclick="toggleTheme()"></button>
-        <a class="icon-btn" href="/swagger-ui.html" target="_blank" title="OpenAPI / Swagger UI" aria-label="OpenAPI / Swagger UI">
+        <a class="icon-btn" href="/swagger-ui.html" target="_blank" title="OpenAPI / Swagger documentation" aria-label="OpenAPI / Swagger UI">
             <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         </a>
-        <button class="icon-btn" type="button" onclick="logout()" title="Logout" aria-label="Logout">
+        <button class="icon-btn" type="button" onclick="logout()" title="Sign out of Nectar CMMS" aria-label="Logout">
             <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </button>
     </div>
@@ -35,13 +35,65 @@
     <div class="page-hero">
         <div>
             <h1>Welcome to Nectar Building Operations</h1>
-            <div class="subtitle">Select a facility below to monitor live sensor telemetry, active alarms, and maintenance work orders.</div>
+            <div class="subtitle">Monitor and manage all your facilities from one place.</div>
+        </div>
+    </div>
+
+    <div class="kpis">
+        <div class="kpi">
+            <div class="kpi-label">Total Facilities</div>
+            <div class="kpi-value" id="kpiPortfolioFacilities">-</div>
+            <div class="kpi-sub" id="kpiPortfolioFacilitiesSub">-</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Total Assets</div>
+            <div class="kpi-value" id="kpiPortfolioAssets">-</div>
+            <div class="kpi-sub" id="kpiPortfolioAssetsSub">-</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Active Alarms</div>
+            <div class="kpi-value" id="kpiPortfolioAlarms">-</div>
+            <div class="kpi-sub" id="kpiPortfolioAlarmsSub">-</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Open Work Orders</div>
+            <div class="kpi-value" id="kpiPortfolioWos">-</div>
+            <div class="kpi-sub" id="kpiPortfolioWosSub">-</div>
+        </div>
+    </div>
+
+    <div id="portfolioToolbar" class="portfolio-toolbar" style="display:none;">
+        <div class="section-title-group">
+            <h2>Your Facilities</h2>
+            <span id="facilitiesCountBadge" class="collapsed-pill">0 registered</span>
+        </div>
+        <div class="controls">
+            <input id="facilitySearchInput" class="portfolio-search" type="search" placeholder="Search facilities…"
+                   aria-label="Search facilities by name" oninput="renderFacilitiesGrid()">
+            <select id="facilityStatusFilter" aria-label="Filter facilities by status" onchange="renderFacilitiesGrid()">
+                <option value="all">All Statuses</option>
+                <option value="healthy">Healthy</option>
+                <option value="alerts">With Active Alarms</option>
+                <option value="setup">No Assets Yet</option>
+            </select>
+            <select id="facilitySortSelect" aria-label="Sort facilities" onchange="renderFacilitiesGrid()">
+                <option value="default">Sort: Default</option>
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="assets">Sort: Most Assets</option>
+                <option value="alarms">Sort: Most Alarms</option>
+                <option value="workOrders">Sort: Most Work Orders</option>
+            </select>
         </div>
     </div>
 
     <div id="facilitiesEmptyState" class="empty-state-box" style="display:none;">
         <div>No facilities are configured yet.</div>
         <button class="primary" type="button" onclick="openCreateFacilityModal()">+ Add Facility</button>
+    </div>
+
+    <div id="filterEmptyState" class="empty-state-box" style="display:none;margin-bottom:14px;">
+        <div>No facilities match your current search or filter.</div>
+        <button class="secondary" type="button" onclick="clearFacilityFilters()">Clear filters</button>
     </div>
 
     <div id="facilitiesGrid" class="facilities-grid"></div>
@@ -56,7 +108,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
         <div>
             <h3 style="margin:0;">Add Facility</h3>
-            <div class="subtitle">Register a new building or site (name max 120 characters)</div>
+            <div class="subtitle">Register a new building or facility (name max 120 characters)</div>
         </div>
         <button class="icon-btn" type="button" onclick="document.getElementById('createFacilityDialog').close()" title="Close" aria-label="Close">
             <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -121,39 +173,146 @@
     }
 
     const facilitiesById = new Map();
+    let allFacilities = [];
     let pendingDeleteAction = null;
 
     function pluralLabel(count, singular) {
         return `${count} ${singular}${count === 1 ? '' : 's'}`;
     }
 
-    async function loadFacilities(preserveBanner = false) {
-        try {
-            if (!preserveBanner) {
-                showBanner(null, '');
-            }
-            const facilities = await apiFetch('/buildings');
-            facilitiesById.clear();
-            facilities.forEach(f => facilitiesById.set(f.id, f));
+    function deriveFacilityStatus(f) {
+        if (f.assetCount === 0) {
+            return { key: 'setup', badgeClass: 'health-unknown', fillClass: 'is-unknown', label: 'No Assets' };
+        }
+        if (f.criticalAlarms > 0 || f.highAlarms > 0) {
+            return { key: 'alerts', badgeClass: 'health-critical', fillClass: 'is-critical', label: 'Critical' };
+        }
+        if (f.activeAlarms > 0) {
+            return { key: 'alerts', badgeClass: 'health-warning', fillClass: 'is-warning', label: 'Warning' };
+        }
+        return { key: 'healthy', badgeClass: 'health-healthy', fillClass: '', label: 'Healthy' };
+    }
 
-            const grid = document.getElementById('facilitiesGrid');
-            const emptyState = document.getElementById('facilitiesEmptyState');
+    function updatePortfolioKpis(facilities) {
+        let floors = 0;
+        let rooms = 0;
+        let assets = 0;
+        let healthyAssets = 0;
+        let activeAlarms = 0;
+        let criticalAlarms = 0;
+        let highAlarms = 0;
+        let openWos = 0;
+        let inProgressWos = 0;
 
-            if (!facilities.length) {
-                grid.style.display = 'none';
-                grid.innerHTML = '';
-                emptyState.style.display = '';
-                return;
-            }
+        facilities.forEach(f => {
+            floors += f.floorCount || 0;
+            rooms += f.roomCount || 0;
+            assets += f.assetCount || 0;
+            healthyAssets += f.healthyAssets || 0;
+            activeAlarms += f.activeAlarms || 0;
+            criticalAlarms += f.criticalAlarms || 0;
+            highAlarms += f.highAlarms || 0;
+            openWos += f.openWorkOrders || 0;
+            inProgressWos += f.inProgressWorkOrders || 0;
+        });
 
-            emptyState.style.display = 'none';
-            grid.style.display = '';
+        const totalPendingWo = openWos + inProgressWos;
+        const healthPct = assets > 0 ? Math.round((healthyAssets / assets) * 100) : null;
 
-            const facilityCards = facilities.map(f => `
+        document.getElementById('kpiPortfolioFacilities').textContent = facilities.length;
+        document.getElementById('kpiPortfolioFacilitiesSub').textContent = facilities.length
+            ? `${pluralLabel(floors, 'floor')} · ${pluralLabel(rooms, 'room')}`
+            : 'No buildings configured';
+
+        document.getElementById('kpiPortfolioAssets').textContent = assets;
+        document.getElementById('kpiPortfolioAssetsSub').textContent = assets
+            ? `${healthyAssets} of ${assets} healthy (${healthPct}%)`
+            : 'No assets registered';
+
+        const alarmsEl = document.getElementById('kpiPortfolioAlarms');
+        alarmsEl.textContent = activeAlarms;
+        alarmsEl.style.color = activeAlarms > 0 ? 'var(--critical-text)' : '';
+        document.getElementById('kpiPortfolioAlarmsSub').textContent = activeAlarms
+            ? `${criticalAlarms} critical · ${highAlarms} high`
+            : 'All systems normal';
+
+        document.getElementById('kpiPortfolioWos').textContent = totalPendingWo;
+        document.getElementById('kpiPortfolioWosSub').textContent = totalPendingWo
+            ? `${openWos} open · ${inProgressWos} in progress`
+            : 'No pending maintenance';
+    }
+
+    function clearFacilityFilters() {
+        document.getElementById('facilitySearchInput').value = '';
+        document.getElementById('facilityStatusFilter').value = 'all';
+        document.getElementById('facilitySortSelect').value = 'default';
+        renderFacilitiesGrid();
+    }
+
+    function renderFacilitiesGrid() {
+        const grid = document.getElementById('facilitiesGrid');
+        const emptyState = document.getElementById('facilitiesEmptyState');
+        const filterEmpty = document.getElementById('filterEmptyState');
+        const toolbar = document.getElementById('portfolioToolbar');
+        const countBadge = document.getElementById('facilitiesCountBadge');
+
+        if (!allFacilities.length) {
+            toolbar.style.display = 'none';
+            filterEmpty.style.display = 'none';
+            grid.style.display = 'none';
+            grid.innerHTML = '';
+            emptyState.style.display = '';
+            return;
+        }
+
+        toolbar.style.display = 'flex';
+        emptyState.style.display = 'none';
+        grid.style.display = '';
+
+        const query = document.getElementById('facilitySearchInput').value.trim().toLowerCase();
+        const statusFilter = document.getElementById('facilityStatusFilter').value;
+        const sortBy = document.getElementById('facilitySortSelect').value;
+
+        let visible = allFacilities.filter(f => {
+            if (query && !f.name.toLowerCase().includes(query)) return false;
+            const status = deriveFacilityStatus(f).key;
+            if (statusFilter === 'healthy' && status !== 'healthy') return false;
+            if (statusFilter === 'alerts' && f.activeAlarms === 0) return false;
+            if (statusFilter === 'setup' && f.assetCount !== 0) return false;
+            return true;
+        });
+
+        visible = [...visible];
+        if (sortBy === 'name') {
+            visible.sort((a, b) => a.name.localeCompare(b.name));
+        } else if (sortBy === 'assets') {
+            visible.sort((a, b) => (b.assetCount - a.assetCount) || a.name.localeCompare(b.name));
+        } else if (sortBy === 'alarms') {
+            visible.sort((a, b) => (b.activeAlarms - a.activeAlarms) || a.name.localeCompare(b.name));
+        } else if (sortBy === 'workOrders') {
+            visible.sort((a, b) =>
+                ((b.openWorkOrders + b.inProgressWorkOrders) - (a.openWorkOrders + a.inProgressWorkOrders))
+                || a.name.localeCompare(b.name));
+        }
+
+        const isFiltered = Boolean(query) || statusFilter !== 'all';
+        countBadge.textContent = isFiltered
+            ? `${visible.length} of ${allFacilities.length} shown`
+            : `${allFacilities.length} registered`;
+
+        filterEmpty.style.display = visible.length === 0 ? 'flex' : 'none';
+
+        const facilityCards = visible.map(f => {
+            const status = deriveFacilityStatus(f);
+            const pendingWo = (f.openWorkOrders || 0) + (f.inProgressWorkOrders || 0);
+            const healthPct = f.assetCount > 0 ? Math.round(((f.healthyAssets || 0) / f.assetCount) * 100) : null;
+            const fillWidth = healthPct !== null ? healthPct : 0;
+
+            return `
                 <div class="facility-tile" onclick="openFacility(${f.id})">
                     <div class="tile-header">
                         <div class="tile-title">${escapeHtml(f.name)}</div>
-                        <span class="badge s-CLEARED">ONLINE</span>
+                        <span class="health-badge ${status.badgeClass}" title="Facility health derived from registered assets and active alarms">${escapeHtml(status.label)}</span>
                     </div>
                     <div class="tile-counters">
                         <div class="tile-counter">
@@ -167,6 +326,23 @@
                         <div class="tile-counter">
                             <span class="tile-counter-value">${escapeHtml(f.assetCount)}</span>
                             <span class="tile-counter-label">${f.assetCount === 1 ? 'Asset' : 'Assets'}</span>
+                        </div>
+                    </div>
+                    <div class="tile-ops-list">
+                        <div class="tile-ops-row">
+                            <span>Active alarms</span>
+                            <strong class="${f.activeAlarms > 0 ? 'ops-alert' : ''}">${escapeHtml(f.activeAlarms)}</strong>
+                        </div>
+                        <div class="tile-ops-row">
+                            <span>Open work orders</span>
+                            <strong class="${pendingWo > 0 ? 'ops-warn' : ''}">${escapeHtml(pendingWo)}</strong>
+                        </div>
+                        <div class="tile-ops-row">
+                            <span>Asset health</span>
+                            <strong>${healthPct !== null ? escapeHtml(healthPct) + '%' : '—'}</strong>
+                        </div>
+                        <div class="tile-health-bar" aria-hidden="true">
+                            <div class="tile-health-fill ${status.fillClass}" style="width:${fillWidth}%;"></div>
                         </div>
                     </div>
                     <div class="tile-footer" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
@@ -184,18 +360,34 @@
                             </button>
                         </div>
                     </div>
-                </div>`).join('');
+                </div>`;
+        }).join('');
 
-            const addGhostTile = `
-                <button class="facility-tile-add" type="button" onclick="openCreateFacilityModal()"
-                        aria-label="Add facility">
-                    <span class="facility-tile-add-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    </span>
-                    <span class="facility-tile-add-label">Add Facility</span>
-                </button>`;
+        const addGhostTile = `
+            <button class="facility-tile-add" type="button" onclick="openCreateFacilityModal()"
+                    aria-label="Add facility">
+                <span class="facility-tile-add-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </span>
+                <span class="facility-tile-add-label">Add Facility</span>
+                <span class="facility-tile-add-sub">Register a new building or facility</span>
+            </button>`;
 
-            grid.innerHTML = facilityCards + addGhostTile;
+        grid.innerHTML = facilityCards + addGhostTile;
+    }
+
+    async function loadFacilities(preserveBanner = false) {
+        try {
+            if (!preserveBanner) {
+                showBanner(null, '');
+            }
+            const facilities = await apiFetch('/buildings');
+            allFacilities = facilities;
+            facilitiesById.clear();
+            facilities.forEach(f => facilitiesById.set(f.id, f));
+
+            updatePortfolioKpis(facilities);
+            renderFacilitiesGrid();
         } catch (err) {
             showBanner('error', err.message);
         }
@@ -332,7 +524,17 @@
         }
     }
 
+    function isAnyDialogOpen() {
+        return ['createFacilityDialog', 'editFacilityDialog', 'confirmDeleteDialog']
+            .some(id => document.getElementById(id).open);
+    }
+
     loadFacilities();
+    setInterval(() => {
+        if (!isAnyDialogOpen()) {
+            loadFacilities(true);
+        }
+    }, 10000);
 </script>
 </body>
 </html>

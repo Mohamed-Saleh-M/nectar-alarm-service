@@ -5,6 +5,7 @@ import com.nectar.alarm.common.InvalidStateTransitionException;
 import com.nectar.alarm.common.PagedResponse;
 import com.nectar.alarm.common.ResourceNotFoundException;
 import com.nectar.alarm.rules.Alarm;
+import com.nectar.alarm.rules.AlarmPriority;
 import com.nectar.alarm.rules.AlarmRepository;
 import com.nectar.alarm.rules.AlarmStatus;
 import com.nectar.alarm.workorder.WorkOrder;
@@ -93,9 +94,17 @@ public class FacilityService {
         }
 
         for (Alarm alarm : alarmRepository.findByStatusOrderByRaisedAtDescIdDesc(AlarmStatus.ACTIVE)) {
-            Long buildingId = assetBuildingIds.get(alarm.getAsset().getId());
+            String assetId = alarm.getAsset().getId();
+            Long buildingId = assetBuildingIds.get(assetId);
             if (buildingId != null && byBuilding.containsKey(buildingId)) {
-                byBuilding.get(buildingId).activeAlarms++;
+                BuildingAccumulator acc = byBuilding.get(buildingId);
+                acc.activeAlarms++;
+                acc.alarmingAssetIds.add(assetId);
+                if (alarm.getPriority() == AlarmPriority.CRITICAL) {
+                    acc.criticalAlarms++;
+                } else if (alarm.getPriority() == AlarmPriority.HIGH) {
+                    acc.highAlarms++;
+                }
             }
         }
 
@@ -127,7 +136,7 @@ public class FacilityService {
         entityManager.flush();
 
         log.info("Facility created: id={} name='{}'", building.getId(), name);
-        return new FacilitySummary(building.getId(), building.getName(), 0, 0, 0, 0, 0, 0);
+        return new FacilitySummary(building.getId(), building.getName(), 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     @Transactional
@@ -537,8 +546,11 @@ public class FacilityService {
         private final String name;
         private final Set<Long> floorIds = new HashSet<>();
         private final Set<Long> roomIds = new HashSet<>();
+        private final Set<String> alarmingAssetIds = new HashSet<>();
         private int assetCount;
         private long activeAlarms;
+        private long criticalAlarms;
+        private long highAlarms;
         private long openWorkOrders;
         private long inProgressWorkOrders;
 
@@ -548,13 +560,17 @@ public class FacilityService {
         }
 
         private FacilitySummary toSummary() {
+            int healthyAssets = Math.max(0, assetCount - alarmingAssetIds.size());
             return new FacilitySummary(
                     id,
                     name,
                     floorIds.size(),
                     roomIds.size(),
                     assetCount,
+                    healthyAssets,
                     activeAlarms,
+                    criticalAlarms,
+                    highAlarms,
                     openWorkOrders,
                     inProgressWorkOrders);
         }

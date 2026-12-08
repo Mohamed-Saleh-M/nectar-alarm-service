@@ -875,6 +875,13 @@ class ApiIntegrationTest {
                 .andExpect(status().isCreated());
         ingestTemp("temp-creek-01", 1_765_000_000L, 23.0);
 
+        mockMvc.perform(get("/buildings").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].healthyAssets").value(5))
+                .andExpect(jsonPath("$[0].criticalAlarms").value(0))
+                .andExpect(jsonPath("$[1].name").value("Creekside North"))
+                .andExpect(jsonPath("$[1].healthyAssets").value(1));
+
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .delete("/buildings/" + creekId)
                         .header(API_KEY_HEADER, VALID_API_KEY))
