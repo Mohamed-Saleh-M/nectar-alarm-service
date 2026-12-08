@@ -510,3 +510,39 @@ dialog::backdrop { background: var(--backdrop); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 a.doc-link { color: var(--accent-text); text-decoration: none; font-size: 0.85rem; }
+
+/* Global Footer
+   Pages use a flex-column layout so the footer always sits at the true end of
+   the page: at the viewport bottom when content is short, and after the
+   content when the page is long. */
+.app-footer {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 16px 24px 28px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.app-body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.app-body main {
+    flex: 1 0 auto;
+    width: 100%;
+}
+
+.login-page-body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.login-page-body .login-shell {
+    flex: 1;
+    min-height: 0;
+}
