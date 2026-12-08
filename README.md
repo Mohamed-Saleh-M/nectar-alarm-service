@@ -23,7 +23,7 @@ Backend service built with **Java 25 (LTS)**, **Spring Boot 4.2.0**, **PostgreSQ
    ```
 
 4. **Explore the UI & API Docs**:
-   - **Operations & CMMS Dashboard**: [http://localhost:8080/dashboard/index.html](http://localhost:8080/dashboard/index.html) (enter your `API_KEY` in the header bar)
+   - **Operations & CMMS Dashboard**: [http://localhost:8080/dashboard/index.html](http://localhost:8080/dashboard/index.html) (redirects to `login.html` to authenticate with your `API_KEY`, then opens Facilities & Facility Operations)
    - **OpenAPI / Swagger UI**: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) (click **Authorize** and supply `X-API-Key`)
 
 ---
@@ -34,7 +34,7 @@ Backend service built with **Java 25 (LTS)**, **Spring Boot 4.2.0**, **PostgreSQ
 ```bash
 ./mvnw test
 ```
-Runs 27 unit and Spring Boot `MockMvc` integration tests covering all three vendor converters, invalid payload rejection, duration rules, out-of-order readings, alarm de-duplication, auto-clear, CMMS state enforcement, security (`401`), and preventive maintenance.
+Runs 28 unit and Spring Boot `MockMvc` integration tests covering all three vendor converters, invalid payload rejection, duration rules, out-of-order readings, alarm de-duplication, auto-clear, dynamic rules CRUD, CMMS state enforcement, security (`401`), and preventive maintenance.
 
 ### Run the Device Simulator (HTTP Mode)
 ```bash
@@ -121,6 +121,9 @@ flowchart LR
    - All API endpoints require `X-API-Key` (validated via constant-time `MessageDigest.isEqual`).
    - Static UI/docs routes (`/dashboard/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/actuator/health`) are served without a key while every backend API call they issue enforces `X-API-Key`.
    - Zero passwords or keys are committed; `.env` is gitignored and `docker-compose.yml` requires variables from `.env` or the shell environment.
+7. **API Pagination & Dashboard Display Time**:
+   - Collection endpoints (`GET /assets`, `GET /alarms`, `GET /work-orders`, `GET /floors`) return a uniform `PagedResponse<T>` envelope (`content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`) capped at `10` items per page alongside `GET /buildings`, `GET /rules`, and `GET /technicians`.
+   - All stored timestamps and REST JSON payloads remain strict UTC; the web dashboard formats displayed timestamps in UAE Time (`Asia/Dubai`, `UTC+4`) with raw UTC shown on hover.
 
 ---
 
@@ -174,6 +177,6 @@ Assuming ~1,000 buildings Ã— ~500 devices/building = **500,000 devices** (~10kâ€
 ## What We Would Improve With More Time
 
 - **Testcontainers PostgreSQL suite** alongside H2 tests so Flyway migrations (`V1`/`V2`), partial unique indexes, and PostgreSQL-specific queries execute in CI against real PostgreSQL 18.
-- **Dynamic Rule CRUD API** (`POST /rules`, `PATCH /rules/{id}`) with role-based access control and audit logging so facility managers can tune thresholds via UI without SQL migrations.
+- **Role-Based Access Control (RBAC) & Rule Audit Trail**: Replace the single shared `API_KEY` with per-user OAuth2/JWT roles (`ADMIN`, `OPERATOR`, `TECHNICIAN`), add an audit history log for `POST /rules` and `PATCH /rules/{id}`, and expose CRUD endpoints for onboarding buildings and technicians.
 - **MQTT Security & Dead-Letter Queue (DLQ)**: TLS + username/password or client certs on Mosquitto and routing rejected payloads to a DLQ topic for inspection.
 - **Rate Limiting & Idempotency Keys** on `/ingest/{deviceType}` to protect against noisy or retrying gateways.
