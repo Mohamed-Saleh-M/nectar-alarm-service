@@ -613,6 +613,161 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$[0].assetCount").value(1));
     }
 
+    @Test
+    void createsRenamesRelocatesAndDeletesAssetEnforcingSchemaRules() throws Exception {
+        String floorsJson = mockMvc.perform(get("/floors").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long floor1Id = ((Number) com.jayway.jsonpath.JsonPath.read(floorsJson, "$.content[0].id")).longValue();
+        long floor2Id = ((Number) com.jayway.jsonpath.JsonPath.read(floorsJson, "$.content[1].id")).longValue();
+
+        String floor1RoomsJson = mockMvc.perform(get("/floors/" + floor1Id + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long floor1RoomId = ((Number) com.jayway.jsonpath.JsonPath.read(floor1RoomsJson, "$[0].id")).longValue();
+
+        String floor2RoomsJson = mockMvc.perform(get("/floors/" + floor2Id + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long floor2RoomId = ((Number) com.jayway.jsonpath.JsonPath.read(floor2RoomsJson, "$[0].id")).longValue();
+        String floor2RoomName = com.jayway.jsonpath.JsonPath.read(floor2RoomsJson, "$[0].name");
+
+        // Reject mismatched deviceType, invalid ID characters, and missing room hierarchy
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "temp-new-01",
+                                  "name": "Lobby Temp Sensor",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "deviceType": "water-leak",
+                                  "roomId": %d
+                                }
+                                """.formatted(floor1RoomId)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "bad id!",
+                                  "name": "Lobby Temp Sensor",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "roomId": %d
+                                }
+                                """.formatted(floor1RoomId)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "temp-orphan-01",
+                                  "name": "Orphan Sensor",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "roomId": 999999
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+
+        // Create valid asset on floor 1 room
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "temp-custom-01",
+                                  "name": "Lobby Temp Sensor",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "roomId": %d
+                                }
+                                """.formatted(floor1RoomId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value("temp-custom-01"))
+                .andExpect(jsonPath("$.deviceType").value("temperature"))
+                .andExpect(jsonPath("$.floor").value("Floor 1"));
+
+        // Reject case-insensitive duplicate asset ID
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "TEMP-CUSTOM-01",
+                                  "name": "Duplicate Sensor",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "roomId": %d
+                                }
+                                """.formatted(floor1RoomId)))
+                .andExpect(status().isConflict());
+
+        // Rename & relocate asset to floor 2 room
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/assets/temp-custom-01")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Annex Temp Sensor",
+                                  "roomId": %d
+                                }
+                                """.formatted(floor2RoomId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Annex Temp Sensor"))
+                .andExpect(jsonPath("$.floor").value("Floor 2"))
+                .andExpect(jsonPath("$.room").value(floor2RoomName));
+
+        // Ingest reading, then enforce cascade confirmation before delete
+        ingestTemp("temp-custom-01", 1_765_000_000L, 22.5);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/assets/temp-custom-01")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/assets/temp-custom-01?force=true")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/assets/temp-custom-01/latest").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNotFound());
+
+        // Remove all floors -> verify an asset cannot be created without at least one floor & room
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/floors/" + floor1Id + "?force=true")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/floors/" + floor2Id + "?force=true")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "temp-no-floor",
+                                  "name": "No Floor Asset",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "roomId": %d
+                                }
+                                """.formatted(floor1RoomId)))
+                .andExpect(status().isNotFound());
+    }
+
     private void ingestTemp(String deviceId, long epochSeconds, double temp) throws Exception {
         String payload = String.format(
                 "{\"devId\":\"%s\",\"ts\":%d,\"t\":%.1f,\"bat\":85}",

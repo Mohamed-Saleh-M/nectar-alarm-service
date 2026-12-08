@@ -36,7 +36,6 @@
 </header>
 
 <main>
-    <div id="statusBanner" class="banner"></div>
 
     <div class="page-hero">
         <div class="page-title-row">
@@ -310,8 +309,18 @@
         <section class="section">
             <div class="section-header">
                 <h2>Assets</h2>
+                <div class="controls">
+                    <button id="addAssetHeaderBtn" class="icon-btn icon-btn-primary" type="button"
+                            onclick="openCreateAssetModal()" title="Add asset" aria-label="Add asset">
+                        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
             </div>
-            <div class="table-scroll-wrap">
+            <div id="assetsEmptyState" class="empty-state-box" style="display:none;">
+                <div id="assetsEmptyMessage">No assets are registered yet.</div>
+                <button id="assetsEmptyCtaBtn" class="primary" type="button" onclick="openCreateAssetModal()">+ Add Asset</button>
+            </div>
+            <div id="assetsTableWrap" class="table-scroll-wrap">
                 <div class="table-scroll-box">
                     <table>
                         <thead>
@@ -322,6 +331,7 @@
                             <th data-sort="text">Floor</th>
                             <th data-sort="text">Room</th>
                             <th class="col-center" data-sort="num">Installed (GST)</th>
+                            <th class="col-center">Actions</th>
                         </tr>
                         </thead>
                         <tbody id="assetsTableBody"></tbody>
@@ -332,6 +342,8 @@
             <div id="assetsPagination" class="pagination-bar"></div>
         </section>
     </section>
+
+    <div id="statusBanner" class="banner"></div>
 </main>
 
 <footer class="app-footer">© 2026 All Rights Reserved</footer>
@@ -678,8 +690,83 @@
             Technician Closing Notes
             <textarea id="closeWoNotes" rows="3" required placeholder="e.g. Replaced FCU fuse and verified airflow"></textarea>
         </label>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button class="primary" type="submit">Close Work Order</button>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="primary" type="submit">Close Work Order</button>
+    </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Add Asset -->
+<dialog id="createAssetDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Add Asset</h3>
+            <div id="createAssetSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('createAssetDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="createAssetError" class="banner"></div>
+    <form id="createAssetForm" onsubmit="submitCreateAsset(event)">
+        <div class="sim-form-row" style="margin-bottom:10px;">
+            <label>Floor
+                <select id="createAssetFloor" required onchange="onAssetFloorSelectChange('createAssetFloor', 'createAssetRoom')"></select>
+            </label>
+            <label>Room
+                <select id="createAssetRoom" required></select>
+            </label>
+        </div>
+        <div class="sim-form-row" style="margin-bottom:10px;">
+            <label>Asset ID (unique)
+                <input id="createAssetId" type="text" maxlength="64" required pattern="[A-Za-z0-9._-]+" placeholder="e.g. TMP-103">
+            </label>
+            <label>Asset Type
+                <select id="createAssetType" required>
+                    <option value="TEMPERATURE_SENSOR">Temperature Sensor</option>
+                    <option value="WATER_LEAK_SENSOR">Water Leak Sensor</option>
+                    <option value="FCU_CONTROLLER">FCU Controller</option>
+                </select>
+            </label>
+        </div>
+        <label class="login-field" style="margin-bottom:14px;">
+            Asset Name
+            <input id="createAssetName" type="text" maxlength="120" required placeholder="e.g. Lobby Temperature Sensor">
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Add Asset</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Edit / Rename Asset -->
+<dialog id="editAssetDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Edit Asset</h3>
+            <div id="editAssetSubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('editAssetDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="editAssetError" class="banner"></div>
+    <form id="editAssetForm" onsubmit="submitEditAsset(event)">
+        <input type="hidden" id="editAssetId">
+        <div class="sim-form-row" style="margin-bottom:10px;">
+            <label>Floor
+                <select id="editAssetFloor" required onchange="onAssetFloorSelectChange('editAssetFloor', 'editAssetRoom')"></select>
+            </label>
+            <label>Room
+                <select id="editAssetRoom" required></select>
+            </label>
+        </div>
+        <label class="login-field" style="margin-bottom:14px;">
+            Asset Name
+            <input id="editAssetName" type="text" maxlength="120" required>
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Save Asset</button>
         </div>
     </form>
 </dialog>
@@ -1283,6 +1370,12 @@
         refreshWorkOrdersTab();
     }
 
+    const DEVICE_TYPE_BY_ASSET_TYPE = {
+        TEMPERATURE_SENSOR: 'temperature',
+        WATER_LEAK_SENSOR: 'water-leak',
+        FCU_CONTROLLER: 'fcu'
+    };
+
     async function refreshAssetsTab() {
         const params = new URLSearchParams({
             building: buildingParam,
@@ -1290,6 +1383,16 @@
             size: String(PAGE_SIZE)
         });
         const pageResp = await apiFetch('/assets?' + params.toString());
+        const hasAssets = pageResp.totalElements > 0;
+        document.getElementById('addAssetHeaderBtn').style.display = hasAssets ? 'inline-flex' : 'none';
+        document.getElementById('assetsEmptyState').style.display = hasAssets ? 'none' : 'flex';
+        document.getElementById('assetsTableWrap').style.display = hasAssets ? 'block' : 'none';
+        document.getElementById('assetsPagination').style.display = hasAssets ? 'flex' : 'none';
+
+        if (!hasAssets) {
+            await updateEmptyAssetsState();
+        }
+
         const tbody = document.getElementById('assetsTableBody');
         pageResp.content.forEach(a => assetsById.set(a.id, a));
         tbody.innerHTML = pageResp.content.length
@@ -1300,14 +1403,250 @@
                 <td>${escapeHtml(a.floor)}</td>
                 <td>${escapeHtml(a.room)}</td>
                 <td class="col-center" data-sort-value="${tsSortVal(a.installedAt)}">${formatUaeCell(a.installedAt)}</td>
+                <td class="col-center" onclick="event.stopPropagation()">
+                    <div class="actions-cell">
+                        <button class="icon-btn icon-btn-accent" type="button" onclick="openEditAssetModal('${escapeHtml(a.id)}')"
+                                title="Rename or relocate asset" aria-label="Edit asset">${ICON_EDIT}</button>
+                        <button class="icon-btn icon-btn-danger" type="button" onclick="promptDeleteAsset('${escapeHtml(a.id)}')"
+                                title="Delete asset" aria-label="Delete asset">${ICON_DELETE}</button>
+                    </div>
+                </td>
             </tr>`).join('')
-            : renderEmptyRow(6, 'No assets registered.');
+            : '';
         renderPagination('assetsPagination', pageResp, 'goAssetsPage');
+    }
+
+    async function updateEmptyAssetsState() {
+        const msgEl = document.getElementById('assetsEmptyMessage');
+        const btnEl = document.getElementById('assetsEmptyCtaBtn');
+        try {
+            const floors = await loadAllFloorsForBuilding();
+            if (!floors.length) {
+                msgEl.textContent = 'No floors are configured yet. Create at least one floor and room before adding an asset.';
+                btnEl.textContent = 'Go to Floors ->';
+                btnEl.onclick = () => switchTab('floors');
+                return;
+            }
+            if (floors.every(f => Number(f.roomCount) === 0)) {
+                msgEl.textContent = 'No rooms exist on any floor yet. Add at least one room before adding an asset.';
+                btnEl.textContent = 'Go to Floors ->';
+                btnEl.onclick = () => switchTab('floors');
+                return;
+            }
+        } catch (_) {}
+        msgEl.textContent = 'No assets are registered yet.';
+        btnEl.textContent = '+ Add Asset';
+        btnEl.onclick = openCreateAssetModal;
     }
 
     function goAssetsPage(page) {
         pageState.assets = Math.max(page, 0);
         refreshAssetsTab();
+    }
+
+    async function onAssetFloorSelectChange(floorSelectId, roomSelectId, preferredRoomName = null) {
+        const floorId = document.getElementById(floorSelectId).value;
+        const roomSelect = document.getElementById(roomSelectId);
+        if (!floorId) {
+            roomSelect.innerHTML = '';
+            return;
+        }
+        const rooms = await apiFetch(`/floors/${floorId}/rooms`);
+        roomSelect.innerHTML = rooms.length
+            ? rooms.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('')
+            : '<option value="">No rooms on this floor</option>';
+        if (preferredRoomName) {
+            const match = rooms.find(r => r.name.toLowerCase() === preferredRoomName.toLowerCase());
+            if (match) roomSelect.value = String(match.id);
+        }
+    }
+
+    async function loadAllAssetsForBuilding() {
+        const firstPage = await apiFetch(`/assets?building=${encodeURIComponent(buildingParam)}&page=0&size=10`);
+        let all = firstPage.content || [];
+        for (let p = 1; p < (firstPage.totalPages || 0); p++) {
+            const nextPage = await apiFetch(`/assets?building=${encodeURIComponent(buildingParam)}&page=${p}&size=10`);
+            all = all.concat(nextPage.content || []);
+        }
+        all.forEach(a => assetsById.set(a.id, a));
+        return all;
+    }
+
+    async function openCreateAssetModal() {
+        try {
+            const allFloors = await loadAllFloorsForBuilding();
+            if (!allFloors.length) {
+                showBanner('error', 'Create at least one floor before adding an asset.');
+                return;
+            }
+            const floorsWithRooms = allFloors.filter(f => Number(f.roomCount) > 0);
+            if (!floorsWithRooms.length) {
+                showBanner('error', 'Add at least one room on a floor before adding an asset.');
+                return;
+            }
+
+            showDialogError('createAssetError', '');
+            document.getElementById('createAssetForm').reset();
+            document.getElementById('createAssetSubtitle').textContent = buildingParam;
+
+            const floorSelect = document.getElementById('createAssetFloor');
+            floorSelect.innerHTML = floorsWithRooms
+                .map(f => `<option value="${f.id}">${escapeHtml(f.name)} (Level ${escapeHtml(f.floorNumber)})</option>`)
+                .join('');
+            await onAssetFloorSelectChange('createAssetFloor', 'createAssetRoom');
+            document.getElementById('createAssetDialog').showModal();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function submitCreateAsset(event) {
+        event.preventDefault();
+        showDialogError('createAssetError', '');
+
+        const id = document.getElementById('createAssetId').value.trim();
+        const name = document.getElementById('createAssetName').value.trim();
+        const assetType = document.getElementById('createAssetType').value;
+        const roomIdRaw = document.getElementById('createAssetRoom').value;
+        const roomId = Number(roomIdRaw);
+
+        if (!id || id.length > 64 || !/^[A-Za-z0-9._-]+$/.test(id)) {
+            showDialogError('createAssetError', "Asset ID is required (max 64 chars; letters, numbers, '.', '_', '-').");
+            return;
+        }
+        if (!name || name.length > 120) {
+            showDialogError('createAssetError', 'Asset name is required and must be at most 120 characters.');
+            return;
+        }
+        if (!roomIdRaw || !Number.isInteger(roomId) || roomId <= 0) {
+            showDialogError('createAssetError', 'A valid floor and room are required before creating an asset.');
+            return;
+        }
+
+        const existingAssets = await loadAllAssetsForBuilding().catch(() => Array.from(assetsById.values()));
+        if (existingAssets.some(a => a.id.toLowerCase() === id.toLowerCase())) {
+            showDialogError('createAssetError', `Asset ID '${id}' already exists.`);
+            return;
+        }
+
+        try {
+            await apiFetch('/assets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id,
+                    name,
+                    assetType,
+                    deviceType: DEVICE_TYPE_BY_ASSET_TYPE[assetType],
+                    roomId
+                })
+            });
+            document.getElementById('createAssetDialog').close();
+            showBanner('info', `Added asset '${id}'.`);
+            await refreshAssetsTab();
+        } catch (err) {
+            showDialogError('createAssetError', err.message);
+        }
+    }
+
+    async function openEditAssetModal(assetId) {
+        const asset = assetsById.get(assetId);
+        if (!asset) return;
+        try {
+            const allFloors = await loadAllFloorsForBuilding();
+            const floorsWithRooms = allFloors.filter(f => Number(f.roomCount) > 0);
+            showDialogError('editAssetError', '');
+            document.getElementById('editAssetId').value = asset.id;
+            document.getElementById('editAssetSubtitle').textContent =
+                `${asset.id} · ${formatEnumLabel(asset.assetType)}`;
+            document.getElementById('editAssetName').value = asset.name;
+
+            const floorSelect = document.getElementById('editAssetFloor');
+            floorSelect.innerHTML = floorsWithRooms
+                .map(f => `<option value="${f.id}">${escapeHtml(f.name)} (Level ${escapeHtml(f.floorNumber)})</option>`)
+                .join('');
+            const currentFloor = floorsWithRooms.find(f => f.name.toLowerCase() === asset.floor.toLowerCase());
+            if (currentFloor) floorSelect.value = String(currentFloor.id);
+
+            await onAssetFloorSelectChange('editAssetFloor', 'editAssetRoom', asset.room);
+            document.getElementById('editAssetDialog').showModal();
+        } catch (err) {
+            showBanner('error', err.message);
+        }
+    }
+
+    async function submitEditAsset(event) {
+        event.preventDefault();
+        showDialogError('editAssetError', '');
+        const assetId = document.getElementById('editAssetId').value;
+        const name = document.getElementById('editAssetName').value.trim();
+        const roomIdRaw = document.getElementById('editAssetRoom').value;
+        const roomId = Number(roomIdRaw);
+
+        if (!name || name.length > 120) {
+            showDialogError('editAssetError', 'Asset name is required and must be at most 120 characters.');
+            return;
+        }
+        if (!roomIdRaw || !Number.isInteger(roomId) || roomId <= 0) {
+            showDialogError('editAssetError', 'Please select a valid room.');
+            return;
+        }
+
+        try {
+            await apiFetch(`/assets/${encodeURIComponent(assetId)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, roomId })
+            });
+            document.getElementById('editAssetDialog').close();
+            showBanner('info', `Updated asset '${assetId}'.`);
+            await refreshAssetsTab();
+        } catch (err) {
+            showDialogError('editAssetError', err.message);
+        }
+    }
+
+    async function promptDeleteAsset(assetId) {
+        const asset = assetsById.get(assetId);
+        if (!asset) return;
+        let hasTelemetry = false;
+        try {
+            const latest = await apiFetch(`/assets/${encodeURIComponent(assetId)}/latest`);
+            hasTelemetry = latest.length > 0;
+        } catch (_) {}
+
+        const warningText = hasTelemetry
+            ? `Warning: Asset '${asset.id}' (${asset.name}) has recorded telemetry readings (and any linked alarms or work orders). Deleting it will permanently remove them.`
+            : '';
+        const message = hasTelemetry
+            ? `Are you sure you want to delete asset '${asset.id}' and all its telemetry/history?`
+            : `Delete asset '${asset.id}' (${asset.name}) from ${asset.floor} · ${asset.room}?`;
+
+        openConfirmDeleteModal({
+            title: `Delete ${asset.id}`,
+            warningText,
+            message,
+            onConfirm: async () => {
+                try {
+                    await apiFetch(`/assets/${encodeURIComponent(asset.id)}?force=${hasTelemetry ? 'true' : 'false'}`, { method: 'DELETE' });
+                } catch (err) {
+                    if (!hasTelemetry && String(err.message || '').includes('force=true')) {
+                        hasTelemetry = true;
+                        showDialogError('confirmDeleteWarning', err.message);
+                        document.getElementById('confirmDeleteMessage').textContent =
+                            `Confirm permanent cascade deletion of '${asset.id}' and its dependent work orders/alarms?`;
+                        throw new Error(err.message);
+                    }
+                    throw err;
+                }
+                if (pageState.assets > 0 && document.querySelectorAll('#assetsTableBody tr').length === 1) {
+                    pageState.assets -= 1;
+                }
+                assetsById.delete(asset.id);
+                showBanner('info', `Deleted asset '${asset.id}'.`);
+                await refreshAssetsTab();
+            }
+        });
     }
 
     let currentFloors = [];
@@ -2064,6 +2403,8 @@
                 && !document.getElementById('createRoomDialog')?.open
                 && !document.getElementById('editFloorDialog')?.open
                 && !document.getElementById('editRoomDialog')?.open
+                && !document.getElementById('createAssetDialog')?.open
+                && !document.getElementById('editAssetDialog')?.open
                 && !document.getElementById('confirmDeleteDialog')?.open
                 && !document.getElementById('assetDetailDialog').open) {
             refreshCurrentTab();

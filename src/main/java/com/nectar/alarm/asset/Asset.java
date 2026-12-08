@@ -76,6 +76,11 @@ public class Asset {
         return installedAt;
     }
 
+    public void update(String name, Room room) {
+        this.name = name;
+        this.room = room;
+    }
+
     /**
      * Formats the asset location as "Building / Floor / Room".
      */

@@ -35,16 +35,19 @@ public class FacilityService {
     private static final Logger log = LoggerFactory.getLogger(FacilityService.class);
 
     private final AssetRepository assetRepository;
+    private final AssetService assetService;
     private final AlarmRepository alarmRepository;
     private final WorkOrderRepository workOrderRepository;
     private final EntityManager entityManager;
 
     public FacilityService(
             AssetRepository assetRepository,
+            AssetService assetService,
             AlarmRepository alarmRepository,
             WorkOrderRepository workOrderRepository,
             EntityManager entityManager) {
         this.assetRepository = assetRepository;
+        this.assetService = assetService;
         this.alarmRepository = alarmRepository;
         this.workOrderRepository = workOrderRepository;
         this.entityManager = entityManager;
@@ -315,7 +318,7 @@ public class FacilityService {
                             + " asset(s). Confirm cascade deletion to delete this floor and all its assets.");
         }
 
-        deleteAssetsByIds(assetIds);
+        assetService.deleteAssetsByIds(assetIds);
         entityManager.createQuery("DELETE FROM Room r WHERE r.floor.id = :floorId")
                 .setParameter("floorId", floorId)
                 .executeUpdate();
@@ -371,7 +374,7 @@ public class FacilityService {
                             + " asset(s). Confirm cascade deletion to delete this room and all its assets.");
         }
 
-        deleteAssetsByIds(assetIds);
+        assetService.deleteAssetsByIds(assetIds);
         entityManager.createQuery("DELETE FROM Room r WHERE r.id = :roomId")
                 .setParameter("roomId", roomId)
                 .executeUpdate();
@@ -393,32 +396,6 @@ public class FacilityService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Room " + roomId + " not found on floor " + floorId));
         return room;
-    }
-
-    private void deleteAssetsByIds(List<String> assetIds) {
-        if (assetIds == null || assetIds.isEmpty()) {
-            return;
-        }
-        entityManager.createQuery(
-                        "DELETE FROM WorkOrderHistory h WHERE h.workOrder.id IN "
-                                + "(SELECT w.id FROM WorkOrder w WHERE w.asset.id IN :assetIds "
-                                + "OR w.alarm.id IN (SELECT al.id FROM Alarm al WHERE al.asset.id IN :assetIds))")
-                .setParameter("assetIds", assetIds)
-                .executeUpdate();
-        entityManager.createQuery(
-                        "DELETE FROM WorkOrder w WHERE w.asset.id IN :assetIds "
-                                + "OR w.alarm.id IN (SELECT al.id FROM Alarm al WHERE al.asset.id IN :assetIds)")
-                .setParameter("assetIds", assetIds)
-                .executeUpdate();
-        entityManager.createQuery("DELETE FROM Alarm a WHERE a.asset.id IN :assetIds")
-                .setParameter("assetIds", assetIds)
-                .executeUpdate();
-        entityManager.createQuery("DELETE FROM Reading r WHERE r.asset.id IN :assetIds")
-                .setParameter("assetIds", assetIds)
-                .executeUpdate();
-        entityManager.createQuery("DELETE FROM Asset a WHERE a.id IN :assetIds")
-                .setParameter("assetIds", assetIds)
-                .executeUpdate();
     }
 
     private Floor requireFloor(Long floorId) {
