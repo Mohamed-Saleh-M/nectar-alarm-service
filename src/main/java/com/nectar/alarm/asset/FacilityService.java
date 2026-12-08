@@ -117,6 +117,93 @@ public class FacilityService {
                 .toList();
     }
 
+    @Transactional
+    public FacilitySummary createBuilding(CreateBuildingRequest request) {
+        String name = request.name().trim();
+        ensureUniqueBuildingName(name, null);
+
+        Building building = new Building(name);
+        entityManager.persist(building);
+        entityManager.flush();
+
+        log.info("Facility created: id={} name='{}'", building.getId(), name);
+        return new FacilitySummary(building.getId(), building.getName(), 0, 0, 0, 0, 0, 0);
+    }
+
+    @Transactional
+    public FacilitySummary updateBuilding(Long buildingId, UpdateBuildingRequest request) {
+        Building building = requireBuilding(buildingId);
+        String newName = request.name().trim();
+        ensureUniqueBuildingName(newName, buildingId);
+
+        building.rename(newName);
+        entityManager.flush();
+
+        log.info("Facility renamed: id={} name='{}'", buildingId, newName);
+        return listFacilities().stream()
+                .filter(f -> f.id().equals(buildingId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Facility not found: " + buildingId));
+    }
+
+    @Transactional
+    public void deleteBuilding(Long buildingId, boolean force) {
+        Building building = requireBuilding(buildingId);
+        List<Long> floorIds = entityManager.createQuery(
+                        "SELECT f.id FROM Floor f WHERE f.building.id = :buildingId", Long.class)
+                .setParameter("buildingId", buildingId)
+                .getResultList();
+        List<String> assetIds = entityManager.createQuery(
+                        "SELECT a.id FROM Asset a WHERE a.room.floor.building.id = :buildingId", String.class)
+                .setParameter("buildingId", buildingId)
+                .getResultList();
+
+        if ((!floorIds.isEmpty() || !assetIds.isEmpty()) && !force) {
+            throw new InvalidStateTransitionException(
+                    "Facility '" + building.getName() + "' contains " + floorIds.size()
+                            + " floor(s) and " + assetIds.size()
+                            + " asset(s). Confirm cascade deletion to remove this facility and all its data.");
+        }
+
+        assetService.deleteAssetsByIds(assetIds);
+        if (!floorIds.isEmpty()) {
+            entityManager.createQuery("DELETE FROM Room r WHERE r.floor.id IN :floorIds")
+                    .setParameter("floorIds", floorIds)
+                    .executeUpdate();
+            entityManager.createQuery("DELETE FROM Floor f WHERE f.building.id = :buildingId")
+                    .setParameter("buildingId", buildingId)
+                    .executeUpdate();
+        }
+        entityManager.createQuery("DELETE FROM Building b WHERE b.id = :buildingId")
+                .setParameter("buildingId", buildingId)
+                .executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
+
+        log.info("Facility deleted: id={} name='{}' deletedFloors={} deletedAssets={}",
+                buildingId, building.getName(), floorIds.size(), assetIds.size());
+    }
+
+    private Building requireBuilding(Long buildingId) {
+        Building building = entityManager.find(Building.class, buildingId);
+        if (building == null) {
+            throw new ResourceNotFoundException("Facility not found: " + buildingId);
+        }
+        return building;
+    }
+
+    private void ensureUniqueBuildingName(String name, Long excludeId) {
+        List<Building> matches = entityManager.createQuery(
+                        "SELECT b FROM Building b WHERE LOWER(b.name) = LOWER(:name)",
+                        Building.class)
+                .setParameter("name", name)
+                .getResultList();
+        boolean conflict = matches.stream().anyMatch(b -> excludeId == null || !b.getId().equals(excludeId));
+        if (conflict) {
+            throw new InvalidStateTransitionException("Facility '" + name + "' already exists");
+        }
+    }
+
     public PagedResponse<FloorSummary> listFloors(String buildingName, int page, int size) {
         String filter = (buildingName == null || buildingName.isBlank()) ? null : buildingName.trim();
         List<Floor> floors = entityManager.createQuery(

@@ -768,6 +768,133 @@ class ApiIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void createsRenamesAndDeletesFacilitiesEnforcingSchemaRules() throws Exception {
+        // Reject blank facility name
+        mockMvc.perform(post("/buildings")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "   " }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // Reject case-insensitive duplicate building name ("Marina Tower")
+        mockMvc.perform(post("/buildings")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "marina tower" }
+                                """))
+                .andExpect(status().isConflict());
+
+        // Create two facilities
+        String creekJson = mockMvc.perform(post("/buildings")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Creekside Tower" }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Creekside Tower"))
+                .andExpect(jsonPath("$.floorCount").value(0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long creekId = ((Number) com.jayway.jsonpath.JsonPath.read(creekJson, "$.id")).longValue();
+
+        String emptySiteJson = mockMvc.perform(post("/buildings")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Bayfront Annex" }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long emptySiteId = ((Number) com.jayway.jsonpath.JsonPath.read(emptySiteJson, "$.id")).longValue();
+
+        // Reject duplicate rename against existing facility
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/buildings/" + creekId)
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "BAYFRONT ANNEX" }
+                                """))
+                .andExpect(status().isConflict());
+
+        // Valid rename
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/buildings/" + creekId)
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "Creekside North" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Creekside North"));
+
+        // Add floor + room + asset + reading under renamed facility, then enforce cascade confirmation on delete
+        String createdFloorJson = mockMvc.perform(post("/floors")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Podium",
+                                  "building": "Creekside North",
+                                  "rooms": ["Security Desk"]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long podiumId = ((Number) com.jayway.jsonpath.JsonPath.read(createdFloorJson, "$.id")).longValue();
+
+        String roomsJson = mockMvc.perform(get("/floors/" + podiumId + "/rooms")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long securityRoomId = ((Number) com.jayway.jsonpath.JsonPath.read(roomsJson, "$[0].id")).longValue();
+
+        mockMvc.perform(post("/assets")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "id": "temp-creek-01",
+                                  "name": "Security Temp Sensor",
+                                  "assetType": "TEMPERATURE_SENSOR",
+                                  "roomId": %d
+                                }
+                                """.formatted(securityRoomId)))
+                .andExpect(status().isCreated());
+        ingestTemp("temp-creek-01", 1_765_000_000L, 23.0);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/buildings/" + creekId)
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/buildings/" + creekId + "?force=true")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+
+        // Empty facility deletes directly without force=true
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/buildings/" + emptySiteId)
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/assets/temp-creek-01/latest").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isNotFound());
+    }
+
     private void ingestTemp(String deviceId, long epochSeconds, double temp) throws Exception {
         String payload = String.format(
                 "{\"devId\":\"%s\",\"ts\":%d,\"t\":%.1f,\"bat\":85}",

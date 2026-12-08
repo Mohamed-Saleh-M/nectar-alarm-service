@@ -32,8 +32,6 @@
 </header>
 
 <main>
-    <div id="statusBanner" class="banner"></div>
-
     <div class="page-hero">
         <div>
             <h1>Welcome to Nectar Building Operations</h1>
@@ -41,10 +39,79 @@
         </div>
     </div>
 
+    <div id="facilitiesEmptyState" class="empty-state-box" style="display:none;">
+        <div>No facilities are configured yet.</div>
+        <button class="primary" type="button" onclick="openCreateFacilityModal()">+ Add Facility</button>
+    </div>
+
     <div id="facilitiesGrid" class="facilities-grid"></div>
+
+    <div id="statusBanner" class="banner" style="margin-top:20px;"></div>
 </main>
 
 <footer class="app-footer">© 2026 All Rights Reserved</footer>
+
+<!-- Pop-up: Add Facility -->
+<dialog id="createFacilityDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Add Facility</h3>
+            <div class="subtitle">Register a new building or site (name max 120 characters)</div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('createFacilityDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="createFacilityError" class="banner"></div>
+    <form id="createFacilityForm" onsubmit="submitCreateFacility(event)">
+        <label class="login-field" style="margin-bottom:14px;">
+            Facility Name
+            <input id="createFacilityName" type="text" maxlength="120" required placeholder="e.g. Creekside Tower">
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Add Facility</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Rename Facility -->
+<dialog id="editFacilityDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <div>
+            <h3 style="margin:0;">Rename Facility</h3>
+            <div id="editFacilitySubtitle" class="subtitle"></div>
+        </div>
+        <button class="icon-btn" type="button" onclick="document.getElementById('editFacilityDialog').close()" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="editFacilityError" class="banner"></div>
+    <form id="editFacilityForm" onsubmit="submitEditFacility(event)">
+        <input type="hidden" id="editFacilityId">
+        <label class="login-field" style="margin-bottom:14px;">
+            Facility Name
+            <input id="editFacilityName" type="text" maxlength="120" required>
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+            <button class="primary" type="submit">Save Changes</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Pop-up: Confirm Facility Delete -->
+<dialog id="confirmDeleteDialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+        <h3 id="confirmDeleteTitle" style="margin:0;">Delete Facility</h3>
+        <button class="icon-btn" type="button" onclick="document.getElementById('confirmDeleteDialog').close()" title="Cancel" aria-label="Cancel">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="confirmDeleteWarning" class="banner"></div>
+    <p id="confirmDeleteMessage" style="margin:8px 0 18px;font-size:0.92rem;color:var(--text);"></p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn-danger" type="button" onclick="submitConfirmDelete()">Delete</button>
+    </div>
+</dialog>
 
 <script src="/dashboard/api.js"></script>
 <script>
@@ -53,39 +120,216 @@
         throw new Error('Redirecting to login');
     }
 
-    async function loadFacilities() {
+    const facilitiesById = new Map();
+    let pendingDeleteAction = null;
+
+    function pluralLabel(count, singular) {
+        return `${count} ${singular}${count === 1 ? '' : 's'}`;
+    }
+
+    async function loadFacilities(preserveBanner = false) {
         try {
-            showBanner(null, '');
+            if (!preserveBanner) {
+                showBanner(null, '');
+            }
             const facilities = await apiFetch('/buildings');
+            facilitiesById.clear();
+            facilities.forEach(f => facilitiesById.set(f.id, f));
+
             const grid = document.getElementById('facilitiesGrid');
+            const emptyState = document.getElementById('facilitiesEmptyState');
+
+            if (!facilities.length) {
+                grid.style.display = 'none';
+                grid.innerHTML = '';
+                emptyState.style.display = '';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            grid.style.display = '';
 
             const facilityCards = facilities.map(f => `
-                <div class="facility-tile" onclick="openFacility('${escapeHtml(f.name)}')">
+                <div class="facility-tile" onclick="openFacility(${f.id})">
                     <div class="tile-header">
-                        <div>
-                            <div class="tile-title">${escapeHtml(f.name)}</div>
-                            <div class="tile-meta">${escapeHtml(f.floorCount)} Floors · ${escapeHtml(f.roomCount)} Rooms · ${escapeHtml(f.assetCount)} Assets</div>
-                        </div>
+                        <div class="tile-title">${escapeHtml(f.name)}</div>
                         <span class="badge s-CLEARED">ONLINE</span>
                     </div>
-                    <div class="tile-cta">Open Operations &rarr;</div>
+                    <div class="tile-counters">
+                        <div class="tile-counter">
+                            <span class="tile-counter-value">${escapeHtml(f.floorCount)}</span>
+                            <span class="tile-counter-label">${f.floorCount === 1 ? 'Floor' : 'Floors'}</span>
+                        </div>
+                        <div class="tile-counter">
+                            <span class="tile-counter-value">${escapeHtml(f.roomCount)}</span>
+                            <span class="tile-counter-label">${f.roomCount === 1 ? 'Room' : 'Rooms'}</span>
+                        </div>
+                        <div class="tile-counter">
+                            <span class="tile-counter-value">${escapeHtml(f.assetCount)}</span>
+                            <span class="tile-counter-label">${f.assetCount === 1 ? 'Asset' : 'Assets'}</span>
+                        </div>
+                    </div>
+                    <div class="tile-footer" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                        <div class="tile-cta">Open Operations &rarr;</div>
+                        <div class="controls">
+                            <button class="icon-btn" type="button"
+                                    onclick="event.stopPropagation(); openEditFacilityModal(${f.id})"
+                                    title="Rename facility" aria-label="Rename facility ${escapeHtml(f.name)}">
+                                <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                            </button>
+                            <button class="icon-btn icon-btn-danger" type="button"
+                                    onclick="event.stopPropagation(); promptDeleteFacility(${f.id})"
+                                    title="Delete facility" aria-label="Delete facility ${escapeHtml(f.name)}">
+                                <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            </button>
+                        </div>
+                    </div>
                 </div>`).join('');
 
-            const addFacilityTile = `
-                <div class="facility-tile-disabled" title="Multi-building onboarding coming soon" aria-disabled="true">
-                    <div style="font-size:1.25rem;color:var(--text-muted);font-weight:600;">+ Add Facility</div>
-                    <span class="badge s-DISABLED">Available Soon</span>
-                    <div class="tile-meta">Multi-building onboarding is planned for future releases.</div>
-                </div>`;
+            const addGhostTile = `
+                <button class="facility-tile-add" type="button" onclick="openCreateFacilityModal()"
+                        aria-label="Add facility">
+                    <span class="facility-tile-add-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </span>
+                    <span class="facility-tile-add-label">Add Facility</span>
+                </button>`;
 
-            grid.innerHTML = facilityCards + addFacilityTile;
+            grid.innerHTML = facilityCards + addGhostTile;
         } catch (err) {
             showBanner('error', err.message);
         }
     }
 
-    function openFacility(buildingName) {
-        window.location.href = `/dashboard/facility.html?building=${encodeURIComponent(buildingName)}`;
+    function openFacility(facilityId) {
+        const facility = facilitiesById.get(facilityId);
+        if (!facility) return;
+        window.location.href = `/dashboard/facility.html?building=${encodeURIComponent(facility.name)}`;
+    }
+
+    function hasDuplicateFacilityName(name, excludeId = null) {
+        const key = name.trim().toLowerCase();
+        return Array.from(facilitiesById.values()).some(
+            f => f.id !== excludeId && f.name.trim().toLowerCase() === key);
+    }
+
+    function openCreateFacilityModal() {
+        showDialogError('createFacilityError', '');
+        document.getElementById('createFacilityForm').reset();
+        document.getElementById('createFacilityDialog').showModal();
+    }
+
+    async function submitCreateFacility(event) {
+        event.preventDefault();
+        showDialogError('createFacilityError', '');
+
+        const name = document.getElementById('createFacilityName').value.trim();
+        if (!name || name.length > 120) {
+            showDialogError('createFacilityError', 'Facility name is required and must be at most 120 characters.');
+            return;
+        }
+        if (hasDuplicateFacilityName(name)) {
+            showDialogError('createFacilityError', `Facility '${name}' already exists.`);
+            return;
+        }
+
+        try {
+            const created = await apiFetch('/buildings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            document.getElementById('createFacilityDialog').close();
+            showBanner('info', `Added facility '${created.name}'.`);
+            await loadFacilities(true);
+        } catch (err) {
+            showDialogError('createFacilityError', err.message);
+        }
+    }
+
+    function openEditFacilityModal(facilityId) {
+        const facility = facilitiesById.get(facilityId);
+        if (!facility) return;
+        showDialogError('editFacilityError', '');
+        document.getElementById('editFacilityId').value = String(facility.id);
+        document.getElementById('editFacilitySubtitle').textContent = facility.name;
+        document.getElementById('editFacilityName').value = facility.name;
+        document.getElementById('editFacilityDialog').showModal();
+    }
+
+    async function submitEditFacility(event) {
+        event.preventDefault();
+        showDialogError('editFacilityError', '');
+
+        const facilityId = Number(document.getElementById('editFacilityId').value);
+        const name = document.getElementById('editFacilityName').value.trim();
+        if (!name || name.length > 120) {
+            showDialogError('editFacilityError', 'Facility name is required and must be at most 120 characters.');
+            return;
+        }
+        if (hasDuplicateFacilityName(name, facilityId)) {
+            showDialogError('editFacilityError', `Facility '${name}' already exists.`);
+            return;
+        }
+
+        try {
+            const updated = await apiFetch(`/buildings/${facilityId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            document.getElementById('editFacilityDialog').close();
+            showBanner('info', `Renamed facility to '${updated.name}'.`);
+            await loadFacilities(true);
+        } catch (err) {
+            showDialogError('editFacilityError', err.message);
+        }
+    }
+
+    function promptDeleteFacility(facilityId) {
+        const facility = facilitiesById.get(facilityId);
+        if (!facility) return;
+        let hasChildren = facility.floorCount > 0 || facility.roomCount > 0 || facility.assetCount > 0;
+        const warningText = hasChildren
+            ? `Warning: '${facility.name}' contains ${pluralLabel(facility.floorCount, 'floor')}, ${pluralLabel(facility.roomCount, 'room')}, and ${pluralLabel(facility.assetCount, 'asset')}. Deleting it will permanently remove all of them along with associated telemetry, alarms, and work orders.`
+            : '';
+        const message = hasChildren
+            ? `Are you sure you want to permanently delete '${facility.name}' and all of its contents?`
+            : `Delete empty facility '${facility.name}'?`;
+
+        document.getElementById('confirmDeleteTitle').textContent = `Delete ${facility.name}`;
+        showDialogError('confirmDeleteWarning', warningText);
+        document.getElementById('confirmDeleteMessage').textContent = message;
+
+        pendingDeleteAction = async () => {
+            try {
+                await apiFetch(`/buildings/${facility.id}?force=${hasChildren ? 'true' : 'false'}`, { method: 'DELETE' });
+            } catch (err) {
+                if (!hasChildren && String(err.message || '').includes('force=true')) {
+                    hasChildren = true;
+                    showDialogError('confirmDeleteWarning', err.message);
+                    document.getElementById('confirmDeleteMessage').textContent =
+                        `Confirm permanent cascade deletion of '${facility.name}' and all its floors and assets?`;
+                    throw new Error(err.message);
+                }
+                throw err;
+            }
+            showBanner('info', `Deleted facility '${facility.name}'.`);
+            await loadFacilities(true);
+        };
+
+        document.getElementById('confirmDeleteDialog').showModal();
+    }
+
+    async function submitConfirmDelete() {
+        if (!pendingDeleteAction) return;
+        try {
+            await pendingDeleteAction();
+            pendingDeleteAction = null;
+            document.getElementById('confirmDeleteDialog').close();
+        } catch (err) {
+            showDialogError('confirmDeleteWarning', err.message);
+        }
     }
 
     loadFacilities();

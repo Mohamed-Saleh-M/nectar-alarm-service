@@ -35,4 +35,8 @@ public class Building {
     public String getName() {
         return name;
     }
+
+    public void rename(String name) {
+        this.name = name;
+    }
 }

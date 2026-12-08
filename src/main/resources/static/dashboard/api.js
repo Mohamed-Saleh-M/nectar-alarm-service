@@ -90,6 +90,18 @@ function showBanner(type, text) {
     el.textContent = text;
 }
 
+function showDialogError(elementId, message) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    if (!message) {
+        el.className = 'banner';
+        el.textContent = '';
+        return;
+    }
+    el.className = 'banner error';
+    el.textContent = message;
+}
+
 function escapeHtml(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')

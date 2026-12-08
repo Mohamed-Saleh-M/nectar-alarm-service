@@ -36,6 +36,29 @@ public class FacilityController {
         return facilityService.listFacilities();
     }
 
+    @Operation(summary = "Create a new facility (building)")
+    @PostMapping("/buildings")
+    public ResponseEntity<FacilitySummary> createBuilding(@Valid @RequestBody CreateBuildingRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(facilityService.createBuilding(request));
+    }
+
+    @Operation(summary = "Rename an existing facility (building)")
+    @PatchMapping("/buildings/{buildingId}")
+    public FacilitySummary updateBuilding(
+            @PathVariable Long buildingId,
+            @Valid @RequestBody UpdateBuildingRequest request) {
+        return facilityService.updateBuilding(buildingId, request);
+    }
+
+    @Operation(summary = "Delete a facility (requires force=true when facility contains floors or assets)")
+    @DeleteMapping("/buildings/{buildingId}")
+    public ResponseEntity<Void> deleteBuilding(
+            @PathVariable Long buildingId,
+            @RequestParam(defaultValue = "false") boolean force) {
+        facilityService.deleteBuilding(buildingId, force);
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "List floors with room and asset counts (paginated, max 10 per page)")
     @GetMapping("/floors")
     public PagedResponse<FloorSummary> listFloors(

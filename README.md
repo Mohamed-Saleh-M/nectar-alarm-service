@@ -34,7 +34,7 @@ Backend service built with **Java 25 (LTS)**, **Spring Boot 4.2.0**, **PostgreSQ
 ```bash
 ./mvnw test
 ```
-Runs 36 unit and Spring Boot `MockMvc` integration tests covering all three vendor converters, invalid payload rejection, duration rules, out-of-order readings, alarm de-duplication, auto-clear, dynamic rules CRUD, floor/room/asset hierarchy CRUD, MQTT publisher behavior, CMMS state enforcement, security (`401`), and preventive maintenance.
+Runs 37 unit and Spring Boot `MockMvc` integration tests covering all three vendor converters, invalid payload rejection, duration rules, out-of-order readings, alarm de-duplication, auto-clear, dynamic rules CRUD, facility/floor/room/asset hierarchy CRUD, MQTT publisher behavior, CMMS state enforcement, security (`401`), and preventive maintenance.
 
 ### Run the Device Simulator (HTTP Mode)
 ```bash
