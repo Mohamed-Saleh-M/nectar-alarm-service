@@ -1348,7 +1348,7 @@ a.doc-link { color: var(--accent-text); text-decoration: none; font-size: 0.85re
 /* Telemetry Simulator UI */
 .sim-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: 1fr;
     gap: 14px;
 }
 

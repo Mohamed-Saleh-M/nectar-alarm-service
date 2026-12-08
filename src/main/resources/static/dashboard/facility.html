@@ -44,7 +44,7 @@
             </a>
             <div>
                 <div class="heading-row">
-                    <h1 id="facilityHeading">Marina Tower</h1>
+                    <h1 id="facilityHeading">Loading…</h1>
                     <span id="buildingHealthBadge" class="health-badge building-health health-unknown" title="Building health based on active alarms and open work orders">Checking…</span>
                 </div>
                 <div id="buildingHealthMeta" class="health-meta">Loading operational status…</div>
@@ -779,7 +779,11 @@
     }
 
     const PAGE_SIZE = 10;
-    const buildingParam = new URLSearchParams(window.location.search).get('building') || 'Marina Tower';
+    const buildingParam = (new URLSearchParams(window.location.search).get('building') || '').trim();
+    if (!buildingParam) {
+        window.location.replace('/dashboard/facilities.html');
+        throw new Error('Redirecting to facilities');
+    }
     document.getElementById('facilityHeading').textContent = buildingParam;
     const simNavLink = document.getElementById('simNavLink');
     if (simNavLink) {

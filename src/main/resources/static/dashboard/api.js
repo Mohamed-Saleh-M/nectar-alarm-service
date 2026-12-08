@@ -27,14 +27,16 @@ function toggleTheme() {
 applyTheme(getTheme());
 
 function getApiKey() {
-    return sessionStorage.getItem(API_KEY_STORAGE) || '';
+    return localStorage.getItem(API_KEY_STORAGE) || '';
 }
 
 function setApiKey(key) {
-    sessionStorage.setItem(API_KEY_STORAGE, key.trim());
+    localStorage.setItem(API_KEY_STORAGE, key.trim());
+    sessionStorage.removeItem(API_KEY_STORAGE);
 }
 
 function clearApiKey() {
+    localStorage.removeItem(API_KEY_STORAGE);
     sessionStorage.removeItem(API_KEY_STORAGE);
 }
 

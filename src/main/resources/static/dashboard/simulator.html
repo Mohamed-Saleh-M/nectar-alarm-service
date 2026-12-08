@@ -15,8 +15,8 @@
         </span>
     </div>
     <div class="controls">
-        <a id="openFacilityTopBtn" class="secondary" href="/dashboard/facility.html?building=Marina%20Tower" target="_blank"
-           title="Open Facility Operations in a new tab">Open Facility Dashboard &rarr;</a>
+        <a id="openFacilityTopBtn" class="secondary" href="/dashboard/facilities.html"
+           title="Return to Facilities Portfolio">All Facilities &rarr;</a>
         <button id="themeToggleBtn" class="icon-btn" type="button" onclick="toggleTheme()"></button>
         <a class="icon-btn" href="/swagger-ui.html" target="_blank" title="OpenAPI / Swagger UI" aria-label="OpenAPI / Swagger UI">
             <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -28,16 +28,14 @@
 </header>
 
 <main>
-    <div id="statusBanner" class="banner"></div>
-
     <div class="page-hero">
         <div class="page-title-row">
-            <a id="backBtn" class="back-btn" href="/dashboard/facilities.html" title="Back" aria-label="Back">
+            <a id="backBtn" class="back-btn" href="/dashboard/facilities.html" title="Back to All Facilities" aria-label="Back">
                 <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             </a>
             <div>
                 <h1>Telemetry Simulator</h1>
-                <div class="subtitle">Stream the 18-step Marina Tower scenario or fire manual device messages via HTTP or MQTT.</div>
+                <div class="subtitle">Standalone multi-vendor device simulator — publish telemetry via HTTP or MQTT for any Asset ID without querying backend CMMS tables.</div>
             </div>
         </div>
         <div class="controls">
@@ -49,37 +47,51 @@
         </div>
     </div>
 
-    <!-- Automated 18-Step Scenario Runner -->
+    <!-- 1. Standalone Automated Scenario Runner -->
     <section class="section">
         <div class="section-header">
             <div>
-                <h2>Automated Marina Tower Scenario (18 Steps)</h2>
-                <div id="scenarioNextLabel" class="subtitle">Ready to run baseline readings, 5+ min heat rise, leak, FCU fault, low battery, out-of-order sample, and malformed JSON.</div>
+                <h2>Automated Telemetry Scenario</h2>
+                <div id="scenarioNextLabel" class="subtitle">Enter one or more target Asset IDs below to build a multi-step lifecycle test.</div>
             </div>
             <div class="controls">
-                <select id="stepDelaySelect" title="Delay between scenario steps">
+                <button class="secondary" type="button" onclick="fillSampleScenarioIds()">Fill Sample IDs</button>
+                <select id="stepDelaySelect" title="Delay between scenario steps" aria-label="Step delay">
                     <option value="500">0.5s / step</option>
                     <option value="1000">1.0s / step</option>
                     <option value="1500" selected>1.5s / step</option>
                     <option value="2500">2.5s / step</option>
                 </select>
-                <button id="runScenarioBtn" class="primary" type="button" onclick="toggleScenarioRun()">Run Full Scenario</button>
+                <button id="runScenarioBtn" class="primary" type="button" onclick="toggleScenarioRun()">Run Scenario</button>
                 <button id="stepScenarioBtn" class="secondary" type="button" onclick="stepScenarioOnce()">Step Next</button>
                 <button class="secondary" type="button" onclick="resetScenario()">Reset</button>
-                <button class="secondary" type="button" onclick="triggerPmScan()" title="Trigger 90-day preventive maintenance scan for FCUs">Run 90-Day PM Scan</button>
             </div>
+        </div>
+        <div class="sim-form-row" style="margin-bottom:12px;">
+            <label>Temperature Asset ID
+                <input id="scenTempId" type="text" maxlength="64" placeholder="e.g. TMP-101" oninput="resetScenario()">
+            </label>
+            <label>Secondary Temp ID (optional)
+                <input id="scenTemp2Id" type="text" maxlength="64" placeholder="e.g. TMP-102" oninput="resetScenario()">
+            </label>
+            <label>Water Leak Asset ID
+                <input id="scenLeakId" type="text" maxlength="64" placeholder="e.g. LEAK-201" oninput="resetScenario()">
+            </label>
+            <label>FCU Controller Serial
+                <input id="scenFcuId" type="text" maxlength="64" placeholder="e.g. FCU-301" oninput="resetScenario()">
+            </label>
         </div>
         <div class="progress-track"><div id="scenarioProgressFill" class="progress-fill"></div></div>
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;color:var(--text-muted);">
-            <span id="scenarioStepCount">Step 0 / 18</span>
+            <span id="scenarioStepCount">Step 0 / 0</span>
             <span id="scenarioModeNote">Sending via HTTP POST /ingest/{deviceType}</span>
         </div>
     </section>
 
-    <!-- Manual Device Studio -->
+    <!-- 2. Manual Device Controls (1 full-width row per vendor) -->
     <section class="section">
         <div class="section-header">
-            <h2>Manual Device Controls & Edge-Case Tests</h2>
+            <h2>Manual Device Controls &amp; Edge-Case Tests</h2>
             <div class="controls">
                 <button class="secondary" type="button" onclick="sendBadTest('malformedJson')">Malformed JSON</button>
                 <button class="secondary" type="button" onclick="sendBadTest('badFieldCount')">Bad Leak Fields</button>
@@ -87,6 +99,7 @@
                 <button class="secondary" type="button" onclick="sendBadTest('unknownDevice')">Unknown Device</button>
             </div>
         </div>
+        <div id="manualSimError" class="banner"></div>
         <div class="sim-grid">
             <!-- Vendor A: Temperature Sensor -->
             <div class="sim-card">
@@ -98,11 +111,8 @@
                     <span class="badge s-ASSIGNED">/ingest/temperature</span>
                 </div>
                 <div class="sim-form-row">
-                    <label>Device ID
-                        <select id="tempDevId" onchange="updatePreviews()">
-                            <option value="TMP-101">TMP-101 (Meeting Room A)</option>
-                            <option value="TMP-102">TMP-102 (Office 201)</option>
-                        </select>
+                    <label>Asset ID
+                        <input id="tempDevId" type="text" maxlength="64" placeholder="Enter Asset ID (e.g. TMP-101)" oninput="updatePreviews()">
                     </label>
                     <label>Temperature (°C)
                         <input id="tempVal" type="number" step="0.1" value="29.6" oninput="updatePreviews()">
@@ -136,10 +146,8 @@
                     <span class="badge s-ASSIGNED">/ingest/water-leak</span>
                 </div>
                 <div class="sim-form-row">
-                    <label>Device ID
-                        <select id="leakDevId" onchange="updatePreviews()">
-                            <option value="LEAK-201">LEAK-201 (Pantry)</option>
-                        </select>
+                    <label>Asset ID
+                        <input id="leakDevId" type="text" maxlength="64" placeholder="Enter Asset ID (e.g. LEAK-201)" oninput="updatePreviews()">
                     </label>
                     <label>Leak State
                         <select id="leakState" onchange="updatePreviews()">
@@ -169,11 +177,8 @@
                     <span class="badge s-ASSIGNED">/ingest/fcu</span>
                 </div>
                 <div class="sim-form-row">
-                    <label>Serial
-                        <select id="fcuDevId" onchange="updatePreviews()">
-                            <option value="FCU-301">FCU-301 (Office 201)</option>
-                            <option value="FCU-302">FCU-302 (Server Room)</option>
-                        </select>
+                    <label>Serial / Asset ID
+                        <input id="fcuDevId" type="text" maxlength="64" placeholder="Enter FCU Serial (e.g. FCU-301)" oninput="updatePreviews()">
                     </label>
                     <label>Fan State (Byte 1)
                         <select id="fcuFan" onchange="updatePreviews()">
@@ -201,37 +206,20 @@
         </div>
     </section>
 
-    <!-- Execution Console + Live Facility Snapshot -->
-    <div class="sim-split">
-        <section class="section">
-            <div class="section-header">
-                <h2>Transmission Log</h2>
-                <div class="controls">
-                    <button class="secondary" type="button" onclick="clearSimLog()">Clear Log</button>
-                </div>
+    <!-- 3. Transmission Log (Last) -->
+    <section class="section">
+        <div class="section-header">
+            <h2>Transmission Log</h2>
+            <div class="controls">
+                <button class="secondary" type="button" onclick="clearSimLog()">Clear Log</button>
             </div>
-            <div id="simLog" class="sim-log">
-                <div class="subtitle">No simulated payloads sent yet. Click "Run Full Scenario" or use any manual device card above.</div>
-            </div>
-        </section>
+        </div>
+        <div id="simLog" class="sim-log">
+            <div class="subtitle">No simulated payloads sent yet. Enter an Asset ID above and send a reading or run a scenario.</div>
+        </div>
+    </section>
 
-        <section class="section">
-            <div class="section-header">
-                <h2>Live Facility Snapshot</h2>
-                <div class="controls">
-                    <button class="icon-btn" type="button" onclick="refreshSnapshot()" title="Refresh snapshot" aria-label="Refresh snapshot">
-                        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                    </button>
-                </div>
-            </div>
-            <div class="kpis" style="margin-bottom:14px;">
-                <div class="kpi"><div class="kpi-label">Active Alarms</div><div class="kpi-value" id="snapAlarmsCount">-</div></div>
-                <div class="kpi"><div class="kpi-label">Open / Active WOs</div><div class="kpi-value" id="snapWoCount">-</div></div>
-            </div>
-            <div id="snapAlarmsList" style="margin-bottom:14px;"></div>
-            <div id="snapAssetsList"></div>
-        </section>
-    </div>
+    <div id="statusBanner" class="banner" style="margin-top:20px;"></div>
 </main>
 
 <footer class="app-footer">© 2026 All Rights Reserved</footer>
@@ -244,14 +232,17 @@
     }
 
     const params = new URLSearchParams(window.location.search);
-    const selectedBuilding = params.get('building') || 'Marina Tower';
+    const urlBuilding = (params.get('building') || '').trim();
     const cameFrom = params.get('from');
     const backBtn = document.getElementById('backBtn');
-    const openFacilityBtn = document.getElementById('openFacilityTopBtn');
-    const facilityUrl = `/dashboard/facility.html?building=${encodeURIComponent(selectedBuilding)}`;
-    openFacilityBtn.href = facilityUrl;
-    backBtn.href = cameFrom === 'facility' ? facilityUrl : '/dashboard/facilities.html';
-    backBtn.title = cameFrom === 'facility' ? `Back to ${selectedBuilding}` : 'Back to All Facilities';
+
+    if (cameFrom === 'facility' && urlBuilding) {
+        backBtn.href = `/dashboard/facility.html?building=${encodeURIComponent(urlBuilding)}`;
+        backBtn.title = `Back to ${urlBuilding}`;
+    } else {
+        backBtn.href = '/dashboard/facilities.html';
+        backBtn.title = 'Back to All Facilities';
+    }
 
     document.getElementById('iconTemp').innerHTML = renderAssetIcon('TEMPERATURE_SENSOR');
     document.getElementById('iconLeak').innerHTML = renderAssetIcon('WATER_LEAK_SENSOR');
@@ -300,29 +291,74 @@
         });
     }
 
+    function fillSampleScenarioIds() {
+        document.getElementById('scenTempId').value = 'TMP-101';
+        document.getElementById('scenTemp2Id').value = 'TMP-102';
+        document.getElementById('scenLeakId').value = 'LEAK-201';
+        document.getElementById('scenFcuId').value = 'FCU-301';
+        if (!document.getElementById('tempDevId').value.trim()) document.getElementById('tempDevId').value = 'TMP-101';
+        if (!document.getElementById('leakDevId').value.trim()) document.getElementById('leakDevId').value = 'LEAK-201';
+        if (!document.getElementById('fcuDevId').value.trim()) document.getElementById('fcuDevId').value = 'FCU-301';
+        updatePreviews();
+        resetScenario();
+    }
+
     function buildScenarioSteps() {
+        const tempPrimary = document.getElementById('scenTempId').value.trim();
+        const tempSecondary = document.getElementById('scenTemp2Id').value.trim() || tempPrimary;
+        const leakId = document.getElementById('scenLeakId').value.trim();
+        const fcuId = document.getElementById('scenFcuId').value.trim();
+
+        if (!tempPrimary && !leakId && !fcuId) {
+            return [];
+        }
+
         const base = new Date(Date.now() - 15 * 60 * 1000);
         const at = (sec) => new Date(base.getTime() + sec * 1000);
-        return [
-            { label: 'Baseline TMP-101 normal', type: 'temperature', payload: buildTempPayload('TMP-101', at(0), 23.8, 92) },
-            { label: 'Baseline TMP-102 normal', type: 'temperature', payload: buildTempPayload('TMP-102', at(5), 22.9, 88) },
-            { label: 'Baseline LEAK-201 dry', type: 'water-leak', payload: buildLeakPayload('LEAK-201', at(10), 0, 3.6) },
-            { label: 'Baseline FCU-301 healthy', type: 'fcu', payload: buildFcuPayload('FCU-301', at(15), '010018') },
-            { label: 'Baseline FCU-302 healthy', type: 'fcu', payload: buildFcuPayload('FCU-302', at(20), '010016') },
-            { label: 'TMP-101 rise start (0m00s, 28.6°C)', type: 'temperature', payload: buildTempPayload('TMP-101', at(60), 28.6, 91) },
-            { label: 'TMP-101 rising (2m30s, 29.4°C — <5m)', type: 'temperature', payload: buildTempPayload('TMP-101', at(210), 29.4, 91) },
-            { label: 'TMP-101 sustained (5m10s, 30.1°C — alarm)', type: 'temperature', payload: buildTempPayload('TMP-101', at(370), 30.1, 90) },
-            { label: 'TMP-101 still hot (6m30s, 30.7°C — no dup)', type: 'temperature', payload: buildTempPayload('TMP-101', at(450), 30.7, 90) },
-            { label: 'LEAK-201 water leak detected!', type: 'water-leak', payload: buildLeakPayload('LEAK-201', at(480), 1, 3.5) },
-            { label: 'LEAK-201 pantry dry recovery', type: 'water-leak', payload: buildLeakPayload('LEAK-201', at(540), 0, 3.5) },
-            { label: 'FCU-302 fault tripped (code 05)', type: 'fcu', payload: buildFcuPayload('FCU-302', at(570), '010516') },
-            { label: 'FCU-302 fault cleared (code 00)', type: 'fcu', payload: buildFcuPayload('FCU-302', at(630), '010016') },
-            { label: 'TMP-102 low battery (15%)', type: 'temperature', payload: buildTempPayload('TMP-102', at(660), 23.1, 15) },
-            { label: 'TMP-102 battery replaced (98%)', type: 'temperature', payload: buildTempPayload('TMP-102', at(720), 23.0, 98) },
-            { label: 'TMP-101 out-of-order late sample (1m30s)', type: 'temperature', payload: buildTempPayload('TMP-101', at(150), 28.9, 91) },
-            { label: 'TMP-101 cooled down (24.2°C — auto-clear)', type: 'temperature', payload: buildTempPayload('TMP-101', at(780), 24.2, 90) },
-            { label: 'Malformed payload test (expected 400)', type: 'temperature', payload: '{bad-json-payload' }
-        ];
+        const steps = [];
+
+        if (tempPrimary) {
+            steps.push({ label: `Baseline ${tempPrimary} normal`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(0), 23.4, 92) });
+            if (tempSecondary && tempSecondary !== tempPrimary) {
+                steps.push({ label: `Baseline ${tempSecondary} normal`, type: 'temperature', payload: buildTempPayload(tempSecondary, at(5), 22.9, 88) });
+            }
+        }
+        if (leakId) {
+            steps.push({ label: `Baseline ${leakId} dry`, type: 'water-leak', payload: buildLeakPayload(leakId, at(10), 0, 3.6) });
+        }
+        if (fcuId) {
+            steps.push({ label: `Baseline ${fcuId} healthy`, type: 'fcu', payload: buildFcuPayload(fcuId, at(15), '010018') });
+        }
+
+        if (tempPrimary) {
+            steps.push(
+                { label: `${tempPrimary} rise start (0m00s, 28.6°C)`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(60), 28.6, 91) },
+                { label: `${tempPrimary} rising (2m30s, 29.4°C — <5m)`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(210), 29.4, 91) },
+                { label: `${tempPrimary} sustained (5m10s, 30.1°C — alarm)`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(370), 30.1, 90) },
+                { label: `${tempPrimary} still hot (6m30s, 30.7°C — no dup)`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(450), 30.7, 90) },
+                { label: `${tempSecondary} low battery (15%)`, type: 'temperature', payload: buildTempPayload(tempSecondary, at(660), 23.1, 15) },
+                { label: `${tempSecondary} battery replaced (98%)`, type: 'temperature', payload: buildTempPayload(tempSecondary, at(720), 23.0, 98) },
+                { label: `${tempPrimary} out-of-order late sample (1m30s)`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(150), 28.9, 91) },
+                { label: `${tempPrimary} cooled down (24.2°C — auto-clear)`, type: 'temperature', payload: buildTempPayload(tempPrimary, at(780), 24.2, 90) }
+            );
+        }
+
+        if (leakId) {
+            steps.push(
+                { label: `${leakId} water leak detected!`, type: 'water-leak', payload: buildLeakPayload(leakId, at(480), 1, 3.5) },
+                { label: `${leakId} dry recovery`, type: 'water-leak', payload: buildLeakPayload(leakId, at(540), 0, 3.5) }
+            );
+        }
+
+        if (fcuId) {
+            steps.push(
+                { label: `${fcuId} fault tripped (code 05)`, type: 'fcu', payload: buildFcuPayload(fcuId, at(570), '010516') },
+                { label: `${fcuId} fault cleared (code 00)`, type: 'fcu', payload: buildFcuPayload(fcuId, at(630), '010016') }
+            );
+        }
+
+        steps.push({ label: 'Malformed payload test (expected 400)', type: 'temperature', payload: '{bad-json-payload' });
+        return steps;
     }
 
     function setTransportMode(mode) {
@@ -388,8 +424,10 @@
             } else {
                 summary = res.statusText;
             }
+            setNavStatus('ok');
         } catch (err) {
             summary = err.message;
+            setNavStatus('error', summary);
         }
 
         appendLogEntry({
@@ -403,10 +441,6 @@
             summary
         });
 
-        await refreshSnapshot();
-        if (transportMode === 'mqtt') {
-            setTimeout(refreshSnapshot, 600);
-        }
         return ok;
     }
 
@@ -441,17 +475,29 @@
         const pct = total ? Math.round((scenarioIndex / total) * 100) : 0;
         document.getElementById('scenarioProgressFill').style.width = pct + '%';
         document.getElementById('scenarioStepCount').textContent = `Step ${scenarioIndex} / ${total}`;
+
+        const runBtn = document.getElementById('runScenarioBtn');
+        const stepBtn = document.getElementById('stepScenarioBtn');
+        runBtn.disabled = total === 0;
+        stepBtn.disabled = total === 0;
+
+        if (!total) {
+            document.getElementById('scenarioNextLabel').textContent =
+                'Enter one or more target Asset IDs below (or click "Fill Sample IDs") to generate scenario steps.';
+            runBtn.textContent = 'Run Scenario';
+            return;
+        }
+
         document.getElementById('scenarioNextLabel').textContent = scenarioIndex < total
             ? `Next: [${scenarioIndex + 1}/${total}] ${scenarioSteps[scenarioIndex].label}`
             : 'Scenario complete! Click Reset to run again.';
 
-        const runBtn = document.getElementById('runScenarioBtn');
         if (scenarioRunning) {
             runBtn.textContent = 'Pause Scenario';
         } else if (scenarioIndex > 0 && scenarioIndex < total) {
             runBtn.textContent = 'Resume Scenario';
         } else {
-            runBtn.textContent = 'Run Full Scenario';
+            runBtn.textContent = 'Run Scenario';
         }
     }
 
@@ -476,6 +522,7 @@
             scenarioSteps = buildScenarioSteps();
             scenarioIndex = 0;
         }
+        if (!scenarioSteps.length) return;
         const step = scenarioSteps[scenarioIndex];
         scenarioIndex += 1;
         updateScenarioUi();
@@ -505,10 +552,11 @@
             stopScenarioTimer();
             return;
         }
-        if (scenarioIndex >= scenarioSteps.length) {
+        if (!scenarioSteps.length || scenarioIndex >= scenarioSteps.length) {
             scenarioSteps = buildScenarioSteps();
             scenarioIndex = 0;
         }
+        if (!scenarioSteps.length) return;
         scenarioRunning = true;
         updateScenarioUi();
         await stepScenarioOnce();
@@ -517,8 +565,24 @@
         }
     }
 
-    function currentTempDraft() {
-        const devId = document.getElementById('tempDevId').value;
+    function requireManualDevId(inputId, label) {
+        const val = document.getElementById(inputId).value.trim();
+        if (!val) {
+            showDialogError('manualSimError', `Please enter a ${label} before sending telemetry.`);
+            document.getElementById(inputId).focus();
+            return null;
+        }
+        showDialogError('manualSimError', '');
+        return val;
+    }
+
+    function previewIdOrPlaceholder(inputId, placeholder) {
+        return document.getElementById(inputId).value.trim() || `<${placeholder}>`;
+    }
+
+    function currentTempDraft(forSend = false) {
+        const devId = forSend ? requireManualDevId('tempDevId', 'Temperature Asset ID') : previewIdOrPlaceholder('tempDevId', 'ASSET-ID');
+        if (!devId) return null;
         const temp = Number(document.getElementById('tempVal').value);
         const bat = Number(document.getElementById('tempBat').value);
         const offsetSec = Number(document.getElementById('tempOffset').value) || 0;
@@ -526,15 +590,17 @@
         return { devId, payload: buildTempPayload(devId, tsDate, temp, bat) };
     }
 
-    function currentLeakDraft() {
-        const devId = document.getElementById('leakDevId').value;
+    function currentLeakDraft(forSend = false) {
+        const devId = forSend ? requireManualDevId('leakDevId', 'Water Leak Asset ID') : previewIdOrPlaceholder('leakDevId', 'ASSET-ID');
+        if (!devId) return null;
         const state = document.getElementById('leakState').value;
         const volt = Number(document.getElementById('leakVolt').value);
         return { devId, payload: buildLeakPayload(devId, new Date(), state, volt) };
     }
 
-    function currentFcuDraft() {
-        const serial = document.getElementById('fcuDevId').value;
+    function currentFcuDraft(forSend = false) {
+        const serial = forSend ? requireManualDevId('fcuDevId', 'FCU Controller Serial') : previewIdOrPlaceholder('fcuDevId', 'FCU-SERIAL');
+        if (!serial) return null;
         const fan = document.getElementById('fcuFan').value;
         const fault = document.getElementById('fcuFault').value;
         const sp = Math.max(0, Math.min(255, Number(document.getElementById('fcuSetpoint').value) || 22));
@@ -543,19 +609,21 @@
     }
 
     function updatePreviews() {
-        document.getElementById('tempPreview').textContent = currentTempDraft().payload;
-        document.getElementById('leakPreview').textContent = currentLeakDraft().payload;
-        document.getElementById('fcuPreview').textContent = currentFcuDraft().payload;
+        document.getElementById('tempPreview').textContent = currentTempDraft(false).payload;
+        document.getElementById('leakPreview').textContent = currentLeakDraft(false).payload;
+        document.getElementById('fcuPreview').textContent = currentFcuDraft(false).payload;
     }
 
     async function sendManualTemp() {
-        const { devId, payload } = currentTempDraft();
-        await sendTelemetry(`Manual ${devId}`, 'temperature', payload);
+        const draft = currentTempDraft(true);
+        if (!draft) return;
+        await sendTelemetry(`Manual ${draft.devId}`, 'temperature', draft.payload);
         updatePreviews();
     }
 
     async function sendSustainedHeatPair() {
-        const devId = document.getElementById('tempDevId').value;
+        const devId = requireManualDevId('tempDevId', 'Temperature Asset ID');
+        if (!devId) return;
         const temp = Math.max(29.0, Number(document.getElementById('tempVal').value) || 29.6);
         const bat = Number(document.getElementById('tempBat').value) || 88;
         const tMinus6 = new Date(Date.now() - 360 * 1000);
@@ -573,8 +641,9 @@
     }
 
     async function sendManualLeak() {
-        const { devId, payload } = currentLeakDraft();
-        await sendTelemetry(`Manual ${devId}`, 'water-leak', payload);
+        const draft = currentLeakDraft(true);
+        if (!draft) return;
+        await sendTelemetry(`Manual ${draft.devId}`, 'water-leak', draft.payload);
         updatePreviews();
     }
 
@@ -593,8 +662,9 @@
     }
 
     async function sendManualFcu() {
-        const { serial, payload } = currentFcuDraft();
-        await sendTelemetry(`Manual ${serial}`, 'fcu', payload);
+        const draft = currentFcuDraft(true);
+        if (!draft) return;
+        await sendTelemetry(`Manual ${draft.serial}`, 'fcu', draft.payload);
         updatePreviews();
     }
 
@@ -607,73 +677,23 @@
     }
 
     async function sendBadTest(kind) {
+        showDialogError('manualSimError', '');
         if (kind === 'malformedJson') {
             await sendTelemetry('Malformed JSON Test', 'temperature', '{bad-json-payload');
         } else if (kind === 'badFieldCount') {
-            await sendTelemetry('Wrong Field Count Test', 'water-leak', 'LEAK-201|only-two-fields');
+            const leakId = document.getElementById('leakDevId').value.trim() || 'LEAK-SAMPLE';
+            await sendTelemetry('Wrong Field Count Test', 'water-leak', `${leakId}|only-two-fields`);
         } else if (kind === 'invalidHex') {
-            await sendTelemetry('Invalid Hex Test', 'fcu', buildFcuPayload('FCU-301', new Date(), 'ZZZZZZ'));
+            const fcuId = document.getElementById('fcuDevId').value.trim() || 'FCU-SAMPLE';
+            await sendTelemetry('Invalid Hex Test', 'fcu', buildFcuPayload(fcuId, new Date(), 'ZZZZZZ'));
         } else if (kind === 'unknownDevice') {
-            await sendTelemetry('Unknown Device Test', 'temperature', buildTempPayload('TMP-999', new Date(), 24.0, 90));
+            await sendTelemetry('Unknown Device Test', 'temperature', buildTempPayload('UNKNOWN-ASSET-999', new Date(), 24.0, 90));
         }
     }
 
-    async function triggerPmScan() {
-        try {
-            const created = await apiFetch('/work-orders/preventive-maintenance/run', { method: 'POST' });
-            showBanner('info', `Preventive maintenance scan created ${created.length} work order(s).`);
-            await refreshSnapshot();
-        } catch (err) {
-            showBanner('error', err.message);
-        }
-    }
-
-    async function refreshSnapshot() {
-        try {
-            const bq = encodeURIComponent(selectedBuilding);
-            const [alarmsPage, openWoPage, inProgWoPage, assetsPage] = await Promise.all([
-                apiFetch(`/alarms?building=${bq}&status=ACTIVE&page=0&size=10`),
-                apiFetch(`/work-orders?building=${bq}&status=OPEN&page=0&size=10`),
-                apiFetch(`/work-orders?building=${bq}&status=IN_PROGRESS&page=0&size=10`),
-                apiFetch(`/assets?building=${bq}&page=0&size=10`)
-            ]);
-
-            document.getElementById('snapAlarmsCount').textContent = alarmsPage.totalElements;
-            document.getElementById('snapWoCount').textContent = openWoPage.totalElements + inProgWoPage.totalElements;
-
-            const alarms = alarmsPage.content || [];
-            document.getElementById('snapAlarmsList').innerHTML = alarms.length
-                ? `<div class="subtitle" style="margin-bottom:6px;font-weight:600;">Active Alarms</div>`
-                    + alarms.slice(0, 5).map(a => `
-                        <div class="reading-row">
-                            <span><span class="badge badge-priority p-${escapeHtml(a.priority)}">${escapeHtml(formatEnumLabel(a.priority))}</span> <strong>${escapeHtml(a.assetId)}</strong> — ${escapeHtml(a.ruleName)}</span>
-                            <span class="badge s-ACTIVE">${escapeHtml(formatEnumLabel(a.status))}</span>
-                        </div>`).join('')
-                : `<div class="subtitle">No active alarms right now.</div>`;
-
-            const assets = assetsPage.content || [];
-            const latestPerAsset = await Promise.all(assets.map(a => apiFetch(`/assets/${encodeURIComponent(a.id)}/latest`)));
-            document.getElementById('snapAssetsList').innerHTML = `<div class="subtitle" style="margin:8px 0 6px;font-weight:600;">Latest Telemetry</div>`
-                + assets.map((a, idx) => {
-                    const readings = latestPerAsset[idx] || [];
-                    const badges = readings.length
-                        ? readings.map(r => formatReadingBadge(r)).join(' ')
-                        : '<span class="subtitle">No readings</span>';
-                    return `<div class="reading-row">
-                        <span style="display:inline-flex;align-items:center;gap:6px;">${renderAssetIcon(a.assetType)}<strong>${escapeHtml(a.id)}</strong></span>
-                        <span style="display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;">${badges}</span>
-                    </div>`;
-                }).join('');
-        } catch (err) {
-            showBanner('error', err.message);
-        }
-    }
-
-    scenarioSteps = buildScenarioSteps();
-    updateScenarioUi();
-    updatePreviews();
     loadMqttStatus();
-    refreshSnapshot();
+    resetScenario();
+    updatePreviews();
 </script>
 </body>
 </html>
