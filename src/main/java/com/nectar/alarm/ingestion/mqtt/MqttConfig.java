@@ -5,13 +5,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.integration.annotation.ServiceActivator;
 import org.springframework.integration.channel.DirectChannel;
 import org.springframework.integration.core.MessageProducer;
 import org.springframework.integration.mqtt.core.DefaultMqttPahoClientFactory;
 import org.springframework.integration.mqtt.core.MqttPahoClientFactory;
 import org.springframework.integration.mqtt.inbound.MqttPahoMessageDrivenChannelAdapter;
+import org.springframework.integration.mqtt.outbound.MqttPahoMessageHandler;
 import org.springframework.integration.mqtt.support.DefaultPahoMessageConverter;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageHandler;
 
 /**
  * Configures Spring Integration MQTT inbound subscription to Eclipse Mosquitto.
@@ -53,5 +56,24 @@ public class MqttConfig {
         adapter.setQos(1);
         adapter.setOutputChannel(mqttInputChannel);
         return adapter;
+    }
+
+    @Bean
+    public MessageChannel mqttOutputChannel() {
+        return new DirectChannel();
+    }
+
+    @Bean
+    @ServiceActivator(inputChannel = "mqttOutputChannel")
+    public MessageHandler mqttOutbound(
+            MqttPahoClientFactory mqttClientFactory,
+            MqttProperties properties) {
+        MqttPahoMessageHandler handler = new MqttPahoMessageHandler(
+                properties.clientId() + "-pub",
+                mqttClientFactory);
+        handler.setAsync(false);
+        handler.setDefaultQos(1);
+        handler.setDefaultTopic("nectar/ingest/temperature");
+        return handler;
     }
 }

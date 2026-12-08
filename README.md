@@ -23,7 +23,7 @@ Backend service built with **Java 25 (LTS)**, **Spring Boot 4.2.0**, **PostgreSQ
    ```
 
 4. **Explore the UI & API Docs**:
-   - **Operations & CMMS Dashboard**: [http://localhost:8080/dashboard/index.html](http://localhost:8080/dashboard/index.html) (redirects to `login.html` to authenticate with your `API_KEY`, then opens Facilities & Facility Operations)
+   - **Operations & CMMS Dashboard**: [http://localhost:8080/dashboard/index.html](http://localhost:8080/dashboard/index.html) (redirects to `login.html` to authenticate with your `API_KEY`, then opens Facilities, Facility Operations, and the Telemetry Simulator at `/dashboard/simulator.html`)
    - **OpenAPI / Swagger UI**: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) (click **Authorize** and supply `X-API-Key`)
 
 ---
@@ -34,7 +34,7 @@ Backend service built with **Java 25 (LTS)**, **Spring Boot 4.2.0**, **PostgreSQ
 ```bash
 ./mvnw test
 ```
-Runs 28 unit and Spring Boot `MockMvc` integration tests covering all three vendor converters, invalid payload rejection, duration rules, out-of-order readings, alarm de-duplication, auto-clear, dynamic rules CRUD, CMMS state enforcement, security (`401`), and preventive maintenance.
+Runs 32 unit and Spring Boot `MockMvc` integration tests covering all three vendor converters, invalid payload rejection, duration rules, out-of-order readings, alarm de-duplication, auto-clear, dynamic rules CRUD, MQTT publisher behavior, CMMS state enforcement, security (`401`), and preventive maintenance.
 
 ### Run the Device Simulator (HTTP Mode)
 ```bash

@@ -382,6 +382,23 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.enabled").value(false));
     }
 
+    @Test
+    void reportsMqttStatusAndRejectsPublishCleanlyWhenDisabled() throws Exception {
+        mockMvc.perform(get("/ingest/mqtt/status"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/ingest/mqtt/status")
+                        .header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        mockMvc.perform(post("/ingest/temperature/mqtt")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"devId\":\"TMP-101\",\"ts\":1765000000,\"t\":29.4,\"bat\":87}"))
+                .andExpect(status().isConflict());
+    }
+
     private void ingestTemp(String deviceId, long epochSeconds, double temp) throws Exception {
         String payload = String.format(
                 "{\"devId\":\"%s\",\"ts\":%d,\"t\":%.1f,\"bat\":85}",

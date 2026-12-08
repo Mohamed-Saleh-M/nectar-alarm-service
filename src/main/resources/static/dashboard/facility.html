@@ -10,6 +10,9 @@
 <header class="topbar">
     <div class="brand">Nectar CMMS</div>
     <div class="controls">
+        <a id="simNavLink" class="icon-btn" href="/dashboard/simulator.html" title="Telemetry Simulator" aria-label="Telemetry Simulator">
+            <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </a>
         <button id="autoRefreshBtn" class="icon-btn" type="button" aria-pressed="true" onclick="toggleAutoRefresh()"
                 title="Auto-refresh: ON (every 5s) — click to pause" aria-label="Toggle auto-refresh">
             <svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
@@ -354,6 +357,10 @@
     const PAGE_SIZE = 10;
     const buildingParam = new URLSearchParams(window.location.search).get('building') || 'Marina Tower';
     document.getElementById('facilityHeading').textContent = buildingParam;
+    const simNavLink = document.getElementById('simNavLink');
+    if (simNavLink) {
+        simNavLink.href = `/dashboard/simulator.html?from=facility&building=${encodeURIComponent(buildingParam)}`;
+    }
 
     let activeTab = 'overview';
     let autoRefreshEnabled = true;
