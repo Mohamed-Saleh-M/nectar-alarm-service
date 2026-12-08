@@ -175,11 +175,13 @@ public class WorkOrderService {
             String rawPriority,
             String building,
             boolean excludeClosed,
+            String rawSort,
             int page,
             int size) {
         WorkOrderStatus status = parseEnum(rawStatus, WorkOrderStatus.class, "work order status");
         AlarmPriority priority = parseEnum(rawPriority, AlarmPriority.class, "priority");
         String normalizedBuilding = (building == null || building.isBlank()) ? null : building.trim();
+        String sortKey = parseSort(rawSort);
 
         Specification<WorkOrder> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -197,7 +199,16 @@ public class WorkOrderService {
                 predicates.add(cb.equal(cb.lower(buildingJoin.get("name")), normalizedBuilding.toLowerCase(Locale.ROOT)));
             }
             if (Long.class != query.getResultType() && long.class != query.getResultType()) {
-                query.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
+                if ("priority".equals(sortKey)) {
+                    var priorityRank = cb.<Integer>selectCase()
+                            .when(cb.equal(root.get("priority"), AlarmPriority.CRITICAL), 4)
+                            .when(cb.equal(root.get("priority"), AlarmPriority.HIGH), 3)
+                            .when(cb.equal(root.get("priority"), AlarmPriority.MEDIUM), 2)
+                            .otherwise(1);
+                    query.orderBy(cb.desc(priorityRank), cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
+                } else {
+                    query.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
+                }
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
@@ -205,6 +216,18 @@ public class WorkOrderService {
         return PagedResponse.from(
                 workOrderRepository.findAll(spec, PagedResponse.toPageable(page, size)),
                 WorkOrderSummaryResponse::from);
+    }
+
+    private String parseSort(String rawSort) {
+        if (rawSort == null || rawSort.isBlank()) {
+            return "createdat";
+        }
+        String normalized = rawSort.trim().toLowerCase(Locale.ROOT);
+        if (!"createdat".equals(normalized) && !"priority".equals(normalized)) {
+            throw new InvalidPayloadException(
+                    "Invalid work order sort '" + rawSort + "'. Expected one of: [createdAt, priority]");
+        }
+        return normalized;
     }
 
     @Transactional(readOnly = true)

@@ -247,6 +247,37 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void workOrderListSortsByPriorityThenCreatedAtAndRejectsInvalidSort() throws Exception {
+        // Older CRITICAL water-leak work order
+        mockMvc.perform(post("/ingest/water-leak")
+                        .header(API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("LEAK-201|2026-12-08T10:15:00Z|1|3.6V"))
+                .andExpect(status().isCreated());
+
+        // Newer MEDIUM high-temperature work order
+        long t0 = 1765000000L;
+        ingestTemp("TMP-101", t0, 29.0);
+        ingestTemp("TMP-101", t0 + 180, 29.5);
+        ingestTemp("TMP-101", t0 + 360, 30.2);
+        ingestTemp("TMP-101", t0 + 420, 31.0);
+
+        mockMvc.perform(get("/work-orders?sort=priority").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].priority").value("CRITICAL"))
+                .andExpect(jsonPath("$.content[1].priority").value("MEDIUM"));
+
+        // Default/newest-first ordering surfaces the later-created MEDIUM work order
+        mockMvc.perform(get("/work-orders?sort=createdAt").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].priority").value("MEDIUM"));
+
+        mockMvc.perform(get("/work-orders?sort=dueDate").header(API_KEY_HEADER, VALID_API_KEY))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void fcuFaultEnforcesCmmsLifecycleAndUtcConversion() throws Exception {
         mockMvc.perform(post("/ingest/fcu")
                         .header(API_KEY_HEADER, VALID_API_KEY)

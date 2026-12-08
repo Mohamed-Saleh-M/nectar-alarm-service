@@ -123,6 +123,8 @@ flowchart LR
    - Zero passwords or keys are committed; `.env` is gitignored and `docker-compose.yml` requires variables from `.env` or the shell environment.
 7. **API Pagination & Dashboard Display Time**:
    - Collection endpoints (`GET /assets`, `GET /alarms`, `GET /work-orders`, `GET /floors`, `GET /rules`) return a uniform `PagedResponse<T>` envelope (`content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`) capped at `10` items per page alongside `GET /buildings` and `GET /technicians`.
+   - `GET /work-orders` accepts an optional `sort` parameter: `createdAt` (default, newest first) or `priority` (critical → high → medium → low, then newest first), so the dashboard can surface urgent work orders ahead of older low-priority ones.
+   - The facility dashboard derives asset health from active alarms plus the latest reading (`critical` = active critical/high alarm, `warning` = active medium/low alarm or abnormal reading, `healthy` = normal, `unknown` = no readings) and derives building health from active alarms and open work orders, without inventing SLA/due-date data.
    - All stored timestamps and REST JSON payloads remain strict UTC; the web dashboard formats displayed timestamps in UAE Time (`Asia/Dubai`, `UTC+4`) with raw UTC shown on hover.
 
 ---

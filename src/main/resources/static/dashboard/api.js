@@ -58,13 +58,13 @@ function setNavStatus(state, message = '') {
         dot.classList.remove('is-ok');
         dot.classList.add('is-error');
         const reason = message || 'Connection or API error';
-        dot.title = reason;
-        dot.setAttribute('aria-label', 'Issue: ' + reason);
+        dot.title = 'API connection error: ' + reason;
+        dot.setAttribute('aria-label', 'API connection error: ' + reason);
     } else {
         dot.classList.remove('is-error');
         dot.classList.add('is-ok');
-        dot.title = 'Connected — all systems operational';
-        dot.setAttribute('aria-label', 'System status: operational');
+        dot.title = 'API connection healthy — backend reachable';
+        dot.setAttribute('aria-label', 'API connection: healthy');
     }
 }
 
@@ -131,6 +131,31 @@ function formatUaeCell(isoUtc) {
         <div class="time-main">${escapeHtml(timeStr)}</div>
         <div class="time-sub">${escapeHtml(dateStr)}</div>
     </div>`;
+}
+
+function formatUaeClock(date = new Date()) {
+    return uaeTimeOnlyFormatter.format(date);
+}
+
+function formatRelativeTime(isoUtc) {
+    if (!isoUtc) return '-';
+    const then = new Date(isoUtc).getTime();
+    if (Number.isNaN(then)) return String(isoUtc);
+    const diffMs = Date.now() - then;
+    const absMinutes = Math.floor(Math.abs(diffMs) / 60000);
+    const hours = Math.floor(absMinutes / 60);
+    const days = Math.floor(hours / 24);
+    let label;
+    if (absMinutes < 1) {
+        return 'Just now';
+    } else if (absMinutes < 60) {
+        label = `${absMinutes}m`;
+    } else if (hours < 24) {
+        label = `${hours}h ${absMinutes % 60}m`;
+    } else {
+        label = `${days}d ${hours % 24}h`;
+    }
+    return diffMs >= 0 ? `${label} ago` : `in ${label}`;
 }
 
 const ASSET_TYPE_META = {

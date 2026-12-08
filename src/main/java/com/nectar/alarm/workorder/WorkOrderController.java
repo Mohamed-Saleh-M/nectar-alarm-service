@@ -30,16 +30,17 @@ public class WorkOrderController {
         this.preventiveMaintenanceScheduler = preventiveMaintenanceScheduler;
     }
 
-    @Operation(summary = "List work orders (paginated, max 10 per page) with optional status, priority, and building filters")
+    @Operation(summary = "List work orders (paginated, max 10 per page) with optional status, priority, building, and sort filters")
     @GetMapping("/work-orders")
     public PagedResponse<WorkOrderSummaryResponse> listWorkOrders(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String building,
             @RequestParam(defaultValue = "false") boolean excludeClosed,
+            @RequestParam(defaultValue = "createdAt") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return workOrderService.listWorkOrders(status, priority, building, excludeClosed, page, size);
+        return workOrderService.listWorkOrders(status, priority, building, excludeClosed, sort, page, size);
     }
 
     @Operation(summary = "Get a single work order with its full chronological history")

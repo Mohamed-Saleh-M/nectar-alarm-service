@@ -10,7 +10,7 @@
 <header class="topbar">
     <div class="brand-group">
         <div class="brand">Nectar CMMS</div>
-        <span id="navStatusDot" class="nav-status-pill is-ok" title="Connected — all systems operational" aria-label="System status: operational">
+        <span id="navStatusDot" class="nav-status-pill is-ok" title="API connection healthy — backend reachable" aria-label="API connection: healthy">
             <span class="status-dot"></span>
         </span>
     </div>
@@ -44,7 +44,11 @@
                 <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
             </a>
             <div>
-                <h1 id="facilityHeading">Marina Tower</h1>
+                <div class="heading-row">
+                    <h1 id="facilityHeading">Marina Tower</h1>
+                    <span id="buildingHealthBadge" class="health-badge building-health health-unknown" title="Building health based on active alarms and open work orders">Checking…</span>
+                </div>
+                <div id="buildingHealthMeta" class="health-meta">Loading operational status…</div>
             </div>
         </div>
     </div>
@@ -61,26 +65,50 @@
     <!-- TAB 1: OVERVIEW -->
     <section id="tab-overview" class="tab-panel active">
         <div class="kpis">
-            <div class="kpi"><div class="kpi-label">Registered Assets</div><div class="kpi-value" id="kpiAssets">-</div></div>
-            <div class="kpi"><div class="kpi-label">Active Alarms</div><div class="kpi-value" id="kpiAlarms">-</div></div>
-            <div class="kpi"><div class="kpi-label">Open / Active Work Orders</div><div class="kpi-value" id="kpiOpenWo">-</div></div>
+            <div class="kpi">
+                <div class="kpi-label">Registered Assets</div>
+                <div class="kpi-value" id="kpiAssets">-</div>
+                <div class="kpi-sub" id="kpiAssetsSub">-</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Active Alarms</div>
+                <div class="kpi-value" id="kpiAlarms">-</div>
+                <div class="kpi-sub" id="kpiAlarmsSub">-</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Open / Active Work Orders</div>
+                <div class="kpi-value" id="kpiOpenWo">-</div>
+                <div class="kpi-sub" id="kpiOpenWoSub">-</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Healthy Assets</div>
+                <div class="kpi-value" id="kpiHealthy">-</div>
+                <div class="kpi-sub" id="kpiHealthySub">-</div>
+            </div>
         </div>
 
         <section class="section">
             <div class="section-header">
                 <div class="section-title-group">
-                    <h2>Assets & Latest Readings</h2>
+                    <h2>Asset Health & Latest Readings</h2>
                     <span class="collapsed-pill" id="overviewAssetsCount">-</span>
                 </div>
                 <div class="controls">
+                    <div class="filter-pills" id="assetHealthFilters" role="group" aria-label="Filter assets by health">
+                        <button class="filter-pill active" type="button" data-filter="all" aria-pressed="true" onclick="setAssetHealthFilter('all')">All</button>
+                        <button class="filter-pill" type="button" data-filter="healthy" aria-pressed="false" onclick="setAssetHealthFilter('healthy')">Healthy</button>
+                        <button class="filter-pill" type="button" data-filter="warning" aria-pressed="false" onclick="setAssetHealthFilter('warning')">Warning</button>
+                        <button class="filter-pill" type="button" data-filter="critical" aria-pressed="false" onclick="setAssetHealthFilter('critical')">Critical</button>
+                    </div>
                     <button id="assetsPrevBtn" class="icon-btn" type="button" onclick="scrollAssetsCarousel(-1)"
-                            title="Previous assets" aria-label="Previous assets">
+                            title="Previous assets" aria-label="Previous assets" disabled>
                         <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
                     </button>
                     <button id="assetsNextBtn" class="icon-btn" type="button" onclick="scrollAssetsCarousel(1)"
-                            title="Next assets" aria-label="Next assets">
+                            title="Next assets" aria-label="Next assets" disabled>
                         <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
                     </button>
+                    <button class="secondary" type="button" onclick="switchTab('assets')">View all &rarr;</button>
                 </div>
             </div>
             <div class="assets-carousel-track" id="assetsGrid" onscroll="updateCarouselButtons()"></div>
@@ -94,6 +122,14 @@
                 </div>
                 <div class="controls" id="overviewAlarmsControls"></div>
             </div>
+            <div id="overviewAlarmsEmpty" class="system-empty-state" style="display:none;">
+                <span class="empty-state-dot"></span>
+                <div>
+                    <strong>All systems normal</strong>
+                    <div class="muted">No active alarms detected · Last checked <span id="overviewAlarmsLastChecked">-</span></div>
+                </div>
+            </div>
+            <div id="overviewAlarmSummary" class="alarm-summary" style="display:none;"></div>
             <div id="overviewAlarmsBodyWrap" style="display:none;overflow-x:auto;">
                 <table>
                     <thead>
@@ -120,6 +156,13 @@
                 </div>
                 <div class="controls" id="overviewWoControls"></div>
             </div>
+            <div id="overviewWoEmpty" class="system-empty-state" style="display:none;">
+                <span class="empty-state-dot"></span>
+                <div>
+                    <strong>No open work orders</strong>
+                    <div class="muted">Maintenance queue is clear · Last checked <span id="overviewWoLastChecked">-</span></div>
+                </div>
+            </div>
             <div id="overviewWoBodyWrap" style="display:none;overflow-x:auto;">
                 <table>
                     <thead>
@@ -130,7 +173,7 @@
                         <th data-sort="text">Title & Location</th>
                         <th class="col-center" data-sort="text">Status</th>
                         <th data-sort="text">Technician</th>
-                        <th class="col-center" data-sort="num">Created (GST)</th>
+                        <th class="col-center" data-sort="num">Age</th>
                         <th class="col-center">Actions</th>
                     </tr>
                     </thead>
@@ -211,7 +254,7 @@
                             <th data-sort="text">Title & Location</th>
                             <th class="col-center" data-sort="text">Status</th>
                             <th data-sort="text">Technician</th>
-                            <th class="col-center" data-sort="num">Created (GST)</th>
+                            <th class="col-center" data-sort="num">Age</th>
                             <th class="col-center">Actions</th>
                         </tr>
                         </thead>
@@ -516,6 +559,8 @@
     let autoRefreshEnabled = true;
     let technicians = [];
     let currentRules = [];
+    let activeAssetHealthFilter = 'all';
+    let assetHealthState = new Map();
     const assetsById = new Map();
     const alarmsById = new Map();
     const workOrdersById = new Map();
@@ -543,23 +588,150 @@
         return `<tr class="empty-table-row"><td colspan="${colspan}">${escapeHtml(message)}</td></tr>`;
     }
 
-    function buildAssetCardHtml(asset, latest) {
+    const ASSET_HEALTH_LABELS = { healthy: 'Healthy', warning: 'Warning', critical: 'Critical', unknown: 'No data' };
+
+    function isAbnormalReading(reading) {
+        const value = reading.value;
+        if (reading.metric === 'temperature') return value > 28;
+        if (reading.metric === 'leak') return value >= 1;
+        if (reading.metric === 'fault_code') return value !== 0;
+        if (reading.metric === 'battery') {
+            return (reading.unit === '%' && value < 20) || (reading.unit === 'V' && value < 3.0);
+        }
+        return false;
+    }
+
+    function deriveReadingHealth(latest) {
+        if (!latest || !latest.length) return 'unknown';
+        return latest.some(isAbnormalReading) ? 'warning' : 'healthy';
+    }
+
+    function deriveAssetHealth(latest, alarms) {
+        if (alarms.some(a => a.priority === 'CRITICAL' || a.priority === 'HIGH')) return 'critical';
+        if (alarms.some(a => a.priority === 'MEDIUM' || a.priority === 'LOW')) return 'warning';
+        return deriveReadingHealth(latest);
+    }
+
+    function healthBadgeHtml(health) {
+        const label = ASSET_HEALTH_LABELS[health] || ASSET_HEALTH_LABELS.unknown;
+        return `<span class="health-badge health-${escapeHtml(health)}" title="Health derived from active alarms and latest readings">${escapeHtml(label)}</span>`;
+    }
+
+    function buildAssetCardHtml(asset, latest, health = null) {
         const readingsHtml = latest.length
             ? latest.map(r => `<span class="metric-chip" title="${escapeHtml(formatMetricLabel(r.metric))} | UAE: ${escapeHtml(formatUaeTime(r.timestamp))} | UTC: ${escapeHtml(r.timestamp)}">
                     ${renderMetricSymbol(r.metric)}
                     ${formatReadingBadge(r)}
                 </span>`).join('')
             : `<span style="color:var(--text-muted);font-size:0.8rem;">No readings yet</span>`;
-        return `<div class="asset-card" onclick="openAssetModal('${escapeHtml(asset.id)}')" title="Click to inspect live telemetry">
+        return `<div class="asset-card${health ? ' health-' + health : ''}" data-health="${escapeHtml(health || '')}" onclick="openAssetModal('${escapeHtml(asset.id)}')" title="Click to inspect live telemetry">
             <div class="asset-card-header">
                 ${renderAssetIcon(asset.assetType, 'asset-icon-lg')}
                 <div class="asset-header-info">
                     <div class="asset-card-name">${escapeHtml(asset.id)}</div>
-                    <div class="asset-loc">${escapeHtml(asset.floor)} &middot; ${escapeHtml(asset.room)}</div>
+                    <div class="asset-loc" title="${escapeHtml(asset.floor)} · ${escapeHtml(asset.room)}">${escapeHtml(asset.floor)} &middot; ${escapeHtml(asset.room)}</div>
                 </div>
+                ${health ? healthBadgeHtml(health) : ''}
             </div>
             <div class="asset-metrics-row">${readingsHtml}</div>
         </div>`;
+    }
+
+    function renderAssetHealthGrid() {
+        const grid = document.getElementById('assetsGrid');
+        if (!grid) return;
+        const healthRank = { critical: 0, warning: 1, unknown: 2, healthy: 3 };
+        const allEntries = Array.from(assetHealthState.values())
+            .sort((a, b) => (healthRank[a.health] ?? 9) - (healthRank[b.health] ?? 9));
+        const entries = activeAssetHealthFilter === 'all'
+            ? allEntries
+            : allEntries.filter(entry => entry.health === activeAssetHealthFilter);
+        const prevScroll = grid.scrollLeft;
+        grid.innerHTML = entries.length
+            ? entries.map(entry => buildAssetCardHtml(entry.asset, entry.latest, entry.health)).join('')
+            : `<div class="asset-grid-empty">No ${escapeHtml(activeAssetHealthFilter)} assets right now.</div>`;
+        grid.scrollLeft = prevScroll;
+        document.querySelectorAll('#assetHealthFilters .filter-pill').forEach(btn => {
+            const active = btn.dataset.filter === activeAssetHealthFilter;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+        const countEl = document.getElementById('overviewAssetsCount');
+        if (countEl) {
+            countEl.textContent = activeAssetHealthFilter === 'all'
+                ? `${allEntries.length} assets`
+                : `${entries.length} of ${allEntries.length} ${activeAssetHealthFilter}`;
+        }
+        requestAnimationFrame(updateCarouselButtons);
+    }
+
+    function setAssetHealthFilter(filter) {
+        activeAssetHealthFilter = filter;
+        renderAssetHealthGrid();
+        const track = document.getElementById('assetsGrid');
+        if (track) track.scrollLeft = 0;
+    }
+
+    function scrollAssetsCarousel(direction) {
+        const track = document.getElementById('assetsGrid');
+        if (!track) return;
+        const firstCard = track.querySelector('.asset-card');
+        const step = firstCard ? firstCard.getBoundingClientRect().width + 12 : 288;
+        track.scrollBy({ left: direction * step, behavior: 'smooth' });
+    }
+
+    function updateCarouselButtons() {
+        const track = document.getElementById('assetsGrid');
+        const prevBtn = document.getElementById('assetsPrevBtn');
+        const nextBtn = document.getElementById('assetsNextBtn');
+        if (!track || !prevBtn || !nextBtn) return;
+        prevBtn.disabled = track.scrollLeft <= 2;
+        nextBtn.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+    }
+
+    window.addEventListener('resize', updateCarouselButtons);
+
+    function deriveBuildingHealth(counts) {
+        if (counts.criticalAlarms > 0) return 'critical';
+        if (counts.highAlarms > 0 || counts.mediumAlarms > 0 || counts.criticalWos > 0 || counts.highWos > 0) return 'warning';
+        return 'healthy';
+    }
+
+    function updateBuildingHealth(health, alarmCount, woCount) {
+        const badge = document.getElementById('buildingHealthBadge');
+        const meta = document.getElementById('buildingHealthMeta');
+        if (!badge) return;
+        const labels = { healthy: 'Operational', warning: 'Attention', critical: 'Critical', unknown: 'Unknown' };
+        badge.className = `health-badge building-health health-${health}`;
+        badge.textContent = labels[health] || labels.unknown;
+        badge.title = 'Building health derived from active alarms and open work orders';
+        if (meta) {
+            meta.textContent = `${alarmCount} active alarm${alarmCount === 1 ? '' : 's'} · ${woCount} open work order${woCount === 1 ? '' : 's'}`;
+        }
+    }
+
+    function renderAlarmSeveritySummary(alarms) {
+        const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+        alarms.forEach(a => {
+            if (counts[a.priority] !== undefined) counts[a.priority]++;
+        });
+        const pills = Object.entries(counts)
+            .filter(([, count]) => count > 0)
+            .map(([priority, count]) => `<span class="severity-pill sev-${priority}">${escapeHtml(formatEnumLabel(priority))} ${count}</span>`)
+            .join('');
+        const recent = alarms[0] ? formatUaeTime(alarms[0].raisedAt) : '-';
+        return `<div class="severity-strip">${pills}</div><span class="muted">Most recent: ${escapeHtml(recent)}</span>`;
+    }
+
+    const WO_STEPS = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'CLOSED'];
+
+    function renderWoProgress(status) {
+        const idx = WO_STEPS.indexOf(status);
+        const steps = WO_STEPS.map((step, i) => {
+            const cls = status === 'CLOSED' ? 'done' : (i < idx ? 'done' : (i === idx ? 'current' : ''));
+            return `<span class="wo-step ${cls}" title="${escapeHtml(formatEnumLabel(step))}"></span>`;
+        }).join('');
+        return `<div class="wo-progress" aria-label="Work order progress: ${escapeHtml(formatEnumLabel(status))}">${steps}</div>`;
     }
 
     function switchTab(tab) {
@@ -729,12 +901,13 @@
     }
 
     function renderWorkOrderRows(orders) {
-        const techOptions = technicians.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+        const techOptions = `<option value="" selected disabled>Assign to…</option>`
+            + technicians.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
         return orders.map(w => {
             workOrdersById.set(w.id, w);
-            let actionHtml = `<span class="badge s-CLEARED" title="Work order closed">&#10003; Done</span>`;
+            let actionHtml = `<span class="badge s-CLEARED" title="Work order closed">Closed</span>`;
             if (w.status === 'OPEN') {
-                actionHtml = `<select aria-label="Select technician">${techOptions}</select>
+                actionHtml = `<select aria-label="Select technician to assign">${techOptions}</select>
                     <button class="icon-btn icon-btn-accent" type="button" onclick="assignWo(${w.id}, this)"
                             title="Assign selected technician (Open -> Assigned)" aria-label="Assign technician">${ICON_ASSIGN}</button>`;
             } else if (w.status === 'ASSIGNED') {
@@ -744,14 +917,15 @@
                 actionHtml = `<button class="icon-btn icon-btn-ok" type="button" onclick="openCloseWoModal(${w.id})"
                             title="Close work order with technician notes (In Progress -> Closed)" aria-label="Close work order">${ICON_CLOSE}</button>`;
             }
+            const createdTitle = `Created: ${formatUaeTime(w.createdAt)}${w.closedAt ? ` · Closed: ${formatUaeTime(w.closedAt)}` : ''}`;
             return `<tr class="clickable-row" onclick="openHistory(${w.id})" title="Click row to view work order history">
                 <td data-sort-value="${escapeHtml(w.id)}">#${escapeHtml(w.id)}</td>
                 <td>${escapeHtml(formatEnumLabel(w.workOrderType))}</td>
                 <td class="col-center" data-sort-value="${PRIORITY_RANK[w.priority] || 0}"><span class="badge badge-priority p-${escapeHtml(w.priority)}">${escapeHtml(formatEnumLabel(w.priority))}</span></td>
                 <td><strong>${escapeHtml(w.title)}</strong><br><span style="color:var(--text-muted);font-size:0.8rem;">${escapeHtml(w.location)}</span></td>
-                <td class="col-center"><span class="badge s-${escapeHtml(w.status)}">${escapeHtml(formatEnumLabel(w.status))}</span></td>
+                <td class="col-center"><span class="badge s-${escapeHtml(w.status)}">${escapeHtml(formatEnumLabel(w.status))}</span>${renderWoProgress(w.status)}</td>
                 <td>${w.assignedTechnician ? escapeHtml(w.assignedTechnician.name) : '<span style="color:var(--text-muted)">Unassigned</span>'}</td>
-                <td class="col-center" data-sort-value="${tsSortVal(w.createdAt)}">${formatUaeCell(w.createdAt)}</td>
+                <td class="col-center" data-sort-value="${tsSortVal(w.createdAt)}" title="${escapeHtml(createdTitle)}">${escapeHtml(formatRelativeTime(w.createdAt))}</td>
                 <td class="col-center" onclick="event.stopPropagation()"><div class="actions-cell">${actionHtml}</div></td>
             </tr>`;
         }).join('');
@@ -774,80 +948,135 @@
             </div>`;
     }
 
-    function scrollAssetsCarousel(direction) {
-        const track = document.getElementById('assetsGrid');
-        if (!track) return;
-        const firstCard = track.querySelector('.asset-card');
-        const step = firstCard ? firstCard.getBoundingClientRect().width + 12 : 288;
-        track.scrollBy({ left: direction * step, behavior: 'smooth' });
-    }
 
-    function updateCarouselButtons() {
-        const track = document.getElementById('assetsGrid');
-        const prevBtn = document.getElementById('assetsPrevBtn');
-        const nextBtn = document.getElementById('assetsNextBtn');
-        if (!track || !prevBtn || !nextBtn) return;
-        prevBtn.disabled = track.scrollLeft <= 2;
-        nextBtn.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+    async function fetchAllPages(firstPage, basePath, pageSize = PAGE_SIZE, maxPages = 10) {
+        const items = [...(firstPage.content || [])];
+        let page = firstPage;
+        let pageIndex = 1;
+        while (!page.last && pageIndex < maxPages) {
+            const separator = basePath.includes('?') ? '&' : '?';
+            page = await apiFetch(`${basePath}${separator}page=${pageIndex}&size=${pageSize}`);
+            items.push(...(page.content || []));
+            pageIndex++;
+        }
+        return { items, totalElements: firstPage.totalElements };
     }
-
-    window.addEventListener('resize', updateCarouselButtons);
 
     async function refreshOverview() {
         const bq = encodeURIComponent(buildingParam);
-        const [buildings, activeAlarmsTop3, activeWoTop3, assetsPage] = await Promise.all([
+        const [buildings, activeAlarmsPage, activeWoPage, assetsPage] = await Promise.all([
             apiFetch('/buildings'),
-            apiFetch(`/alarms?status=ACTIVE&building=${bq}&page=0&size=3`),
-            apiFetch(`/work-orders?building=${bq}&excludeClosed=true&page=0&size=3`),
-            apiFetch(`/assets?building=${bq}&page=0&size=10`)
+            apiFetch(`/alarms?status=ACTIVE&building=${bq}&page=0&size=${PAGE_SIZE}`),
+            apiFetch(`/work-orders?building=${bq}&excludeClosed=true&sort=priority&page=0&size=${PAGE_SIZE}`),
+            apiFetch(`/assets?building=${bq}&page=0&size=${PAGE_SIZE}`)
         ]);
 
         const facility = buildings.find(b => b.name.toLowerCase() === buildingParam.toLowerCase());
-        document.getElementById('kpiAssets').textContent = facility ? facility.assetCount : assetsPage.totalElements;
-        document.getElementById('kpiAlarms').textContent = facility ? facility.activeAlarms : activeAlarmsTop3.totalElements;
-        document.getElementById('kpiOpenWo').textContent = activeWoTop3.totalElements;
+        const [activeAlarmsResult, activeWoResult, assetsResult] = await Promise.all([
+            fetchAllPages(activeAlarmsPage, `/alarms?status=ACTIVE&building=${bq}`),
+            fetchAllPages(activeWoPage, `/work-orders?building=${bq}&excludeClosed=true&sort=priority`),
+            fetchAllPages(assetsPage, `/assets?building=${bq}`)
+        ]);
+        const activeAlarms = activeAlarmsResult.items;
+        const activeWos = activeWoResult.items;
+        const assets = assetsResult.items;
+        const activeAlarmTotal = facility ? facility.activeAlarms : activeAlarmsPage.totalElements;
+        const activeWoTotal = activeWoPage.totalElements;
 
-        // Assets & Latest Readings carousel (ordered by floor from API, building omitted)
-        document.getElementById('overviewAssetsCount').textContent = String(assetsPage.totalElements);
-        const track = document.getElementById('assetsGrid');
-        const prevScroll = track ? track.scrollLeft : 0;
-        const cards = await Promise.all(assetsPage.content.map(async asset => {
+        const alarmCounts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+        activeAlarms.forEach(a => {
+            if (alarmCounts[a.priority] !== undefined) alarmCounts[a.priority]++;
+        });
+        const criticalWoCount = activeWos.filter(w => w.priority === 'CRITICAL').length;
+        const highWoCount = activeWos.filter(w => w.priority === 'HIGH').length;
+        const inProgressWoCount = activeWos.filter(w => w.status === 'IN_PROGRESS').length;
+
+        const latestList = await Promise.all(assets.map(asset => {
             assetsById.set(asset.id, asset);
-            const latest = await apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
-            return buildAssetCardHtml(asset, latest);
+            return apiFetch(`/assets/${encodeURIComponent(asset.id)}/latest`);
         }));
-        track.innerHTML = cards.join('');
-        track.scrollLeft = prevScroll;
-        requestAnimationFrame(updateCarouselButtons);
+        const alarmsByAsset = new Map();
+        activeAlarms.forEach(a => {
+            if (!alarmsByAsset.has(a.assetId)) alarmsByAsset.set(a.assetId, []);
+            alarmsByAsset.get(a.assetId).push(a);
+        });
 
-        // Overview Alarms: collapsed if 0, max 3 rows + "Show more" if > 0
+        assetHealthState = new Map();
+        assets.forEach((asset, idx) => {
+            const latest = latestList[idx] || [];
+            const health = deriveAssetHealth(latest, alarmsByAsset.get(asset.id) || []);
+            assetHealthState.set(asset.id, { asset, latest, health });
+        });
+        renderAssetHealthGrid();
+
+        const allHealth = Array.from(assetHealthState.values());
+        const healthyCount = allHealth.filter(entry => entry.health === 'healthy').length;
+        const totalAssets = facility ? facility.assetCount : assetsPage.totalElements;
+
+        document.getElementById('kpiAssets').textContent = totalAssets;
+        document.getElementById('kpiAssetsSub').textContent = facility
+            ? `${facility.floorCount} floors · ${facility.roomCount} rooms`
+            : 'Monitored asset register';
+        document.getElementById('kpiAlarms').textContent = activeAlarmTotal;
+        document.getElementById('kpiAlarmsSub').textContent = activeAlarmTotal
+            ? `${alarmCounts.CRITICAL} critical · ${alarmCounts.HIGH} high`
+            : 'All systems normal';
+        document.getElementById('kpiOpenWo').textContent = activeWoTotal;
+        document.getElementById('kpiOpenWoSub').textContent = activeWoTotal
+            ? `${criticalWoCount} critical · ${inProgressWoCount} in progress`
+            : 'No open work orders';
+        document.getElementById('kpiHealthy').textContent = healthyCount;
+        document.getElementById('kpiHealthySub').textContent = totalAssets
+            ? `${healthyCount} of ${totalAssets} assets healthy`
+            : 'No assets registered';
+
+        const buildingHealth = deriveBuildingHealth({
+            criticalAlarms: alarmCounts.CRITICAL,
+            highAlarms: alarmCounts.HIGH,
+            mediumAlarms: alarmCounts.MEDIUM,
+            criticalWos: criticalWoCount,
+            highWos: highWoCount
+        });
+        updateBuildingHealth(buildingHealth, activeAlarmTotal, activeWoTotal);
+
         const alarmsWrap = document.getElementById('overviewAlarmsBodyWrap');
+        const alarmsEmpty = document.getElementById('overviewAlarmsEmpty');
+        const alarmSummary = document.getElementById('overviewAlarmSummary');
         const alarmsCountBadge = document.getElementById('overviewAlarmsCount');
         const alarmsControls = document.getElementById('overviewAlarmsControls');
-        if (activeAlarmsTop3.totalElements === 0) {
+        if (activeAlarmTotal === 0) {
             alarmsWrap.style.display = 'none';
+            alarmSummary.style.display = 'none';
+            alarmsEmpty.style.display = 'flex';
             alarmsCountBadge.textContent = 'No active alarms';
             alarmsControls.innerHTML = '';
+            document.getElementById('overviewAlarmsLastChecked').textContent = formatUaeClock();
         } else {
             alarmsWrap.style.display = 'block';
-            document.getElementById('overviewAlarmsBody').innerHTML = renderAlarmRows(activeAlarmsTop3.content);
-            alarmsCountBadge.textContent = `${activeAlarmsTop3.totalElements} active`;
-            alarmsControls.innerHTML = `<button class="secondary" type="button" onclick="switchTab('alarms')">Show more &rarr;</button>`;
+            alarmsEmpty.style.display = 'none';
+            alarmSummary.style.display = 'flex';
+            alarmSummary.innerHTML = renderAlarmSeveritySummary(activeAlarms);
+            document.getElementById('overviewAlarmsBody').innerHTML = renderAlarmRows(activeAlarms.slice(0, 3));
+            alarmsCountBadge.textContent = `${activeAlarmTotal} active`;
+            alarmsControls.innerHTML = `<button class="secondary" type="button" onclick="switchTab('alarms')">View all alarms &rarr;</button>`;
         }
 
-        // Overview Work Orders: non-closed only; collapsed if 0, max 3 rows + "Show more" if > 0
         const woWrap = document.getElementById('overviewWoBodyWrap');
+        const woEmpty = document.getElementById('overviewWoEmpty');
         const woCountBadge = document.getElementById('overviewWoCount');
         const woControls = document.getElementById('overviewWoControls');
-        if (activeWoTop3.totalElements === 0) {
+        if (activeWoTotal === 0) {
             woWrap.style.display = 'none';
+            woEmpty.style.display = 'flex';
             woCountBadge.textContent = 'No active work orders';
             woControls.innerHTML = '';
+            document.getElementById('overviewWoLastChecked').textContent = formatUaeClock();
         } else {
             woWrap.style.display = 'block';
-            document.getElementById('overviewWoBody').innerHTML = renderWorkOrderRows(activeWoTop3.content);
-            woCountBadge.textContent = String(activeWoTop3.totalElements);
-            woControls.innerHTML = `<button class="secondary" type="button" onclick="switchTab('workOrders')">Show more &rarr;</button>`;
+            woEmpty.style.display = 'none';
+            document.getElementById('overviewWoBody').innerHTML = renderWorkOrderRows(activeWos.slice(0, 3));
+            woCountBadge.textContent = `${activeWoTotal} active · ${criticalWoCount} critical`;
+            woControls.innerHTML = `<button class="secondary" type="button" onclick="switchTab('workOrders')">View all work orders &rarr;</button>`;
         }
     }
 
@@ -883,6 +1112,7 @@
         const priority = document.getElementById('woPriorityFilter').value;
         const params = new URLSearchParams({
             building: buildingParam,
+            sort: 'priority',
             page: String(pageState.workOrders),
             size: String(PAGE_SIZE)
         });
@@ -1000,7 +1230,11 @@
                 });
 
                 container.innerHTML = Array.from(byRoom.entries()).map(([roomName, entries]) => {
-                    const cardsHtml = entries.map(e => buildAssetCardHtml(e.asset, e.latest)).join('');
+                    const cardsHtml = entries.map(e => buildAssetCardHtml(
+                        e.asset,
+                        e.latest,
+                        assetHealthState.get(e.asset.id)?.health || deriveReadingHealth(e.latest)
+                    )).join('');
                     const countLabel = `${entries.length} ${entries.length === 1 ? 'asset' : 'assets'}`;
                     return `<div class="room-accordion" data-expanded="false">
                         <button class="room-accordion-header" type="button" aria-expanded="false" onclick="toggleRoomAccordion(this)">
@@ -1215,6 +1449,11 @@
         }
     }
 
+    function formatActorLabel(actor) {
+        if (!actor) return '-';
+        return actor.trim().toLowerCase() === 'system' ? 'System' : actor;
+    }
+
     async function openHistory(id) {
         try {
             const detail = await apiFetch(`/work-orders/${id}`);
@@ -1222,7 +1461,7 @@
             const rows = detail.history.map(h => `<tr>
                 <td class="col-center" data-sort-value="${tsSortVal(h.createdAt)}">${formatUaeCell(h.createdAt)}</td>
                 <td><strong>${escapeHtml(formatEnumLabel(h.eventType))}</strong></td>
-                <td>${escapeHtml(h.actor)}</td>
+                <td>${escapeHtml(formatActorLabel(h.actor))}</td>
                 <td>${escapeHtml(h.note)}</td>
             </tr>`).join('');
             document.getElementById('historyContent').innerHTML = `
